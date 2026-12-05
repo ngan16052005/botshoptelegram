@@ -29,9 +29,9 @@ get_env_val() {
   local key="$1"
   if [[ ! -f "$APP_DIR/.env" ]]; then
     echo ""
-    return
+    return 0
   fi
-  grep -E "^${key}=" "$APP_DIR/.env" | tail -n 1 | cut -d'=' -f2- | tr -d '\r' | sed 's/^["'\'']//;s/["'\'']$//'
+  (grep -E "^${key}=" "$APP_DIR/.env" || true) | tail -n 1 | cut -d'=' -f2- | tr -d '\r' | sed 's/^["'\'']//;s/["'\'']$//'
 }
 
 ensure_env() {
@@ -107,6 +107,9 @@ start_tunnel_if_configured() {
   fi
 
   if [[ -n "$ngrok_token" && -n "$ngrok_domain" ]]; then
+    ngrok_domain="${ngrok_domain#https://}"
+    ngrok_domain="${ngrok_domain#http://}"
+    ngrok_domain="${ngrok_domain%/}"
     if ! command -v ngrok >/dev/null 2>&1; then
       local ng_arch="amd64"
       [[ "$arch" == "aarch64" || "$arch" == "arm64" ]] && ng_arch="arm64"
@@ -120,7 +123,7 @@ start_tunnel_if_configured() {
     nohup bash -c '
       while true; do
         echo "=== [$(date -Iseconds)] Starting ngrok static domain ===" >> "'"$TUNNEL_LOG"'"
-        ngrok http --url="'"$ngrok_domain"'" "'"$app_port"'" --log=stdout >> "'"$TUNNEL_LOG"'" 2>&1 &
+        ngrok http "'"$app_port"'" --url="https://'"$ngrok_domain"'" --log=stdout >> "'"$TUNNEL_LOG"'" 2>&1 &
         CPID=$!
         echo "$CPID" > "'"$TUNNEL_CHILD_PID"'"
         wait "$CPID" || true
