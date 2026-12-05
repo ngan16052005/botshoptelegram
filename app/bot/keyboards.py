@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -294,11 +296,12 @@ def tickets_menu_kb(tickets: list[Ticket], support_username: str = "") -> Inline
                 callback_data=f"tkview:{tk.id}",
             )
         )
-    if support_username:
+    clean_sup = support_username.strip().lstrip("@")
+    if clean_sup:
         kb.row(
             InlineKeyboardButton(
-                text=f"💬 Nhắn trực tiếp @{support_username}",
-                url=f"https://t.me/{support_username}",
+                text=f"💬 Nhắn trực tiếp @{clean_sup}",
+                url=f"https://t.me/{clean_sup}",
             )
         )
     return kb.as_markup()
@@ -314,6 +317,18 @@ def ticket_detail_kb(ticket: Ticket, is_admin_view: bool = False) -> InlineKeybo
     back = "adm:tickets" if is_admin_view else "tickets:list"
     kb.row(InlineKeyboardButton(text="⬅️ Quay lại", callback_data=back))
     return kb.as_markup()
+
+
+def _is_telegram_valid_public_url(url: str) -> bool:
+    if not url:
+        return False
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https"):
+        return False
+    host = (parsed.hostname or "").lower()
+    if not host or host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        return False
+    return "." in host
 
 
 # --- Admin Panel Keyboards ---
@@ -352,7 +367,7 @@ def admin_home_kb(
         InlineKeyboardButton(text="📣 Broadcast", callback_data="adm:broadcast"),
     )
     kb.row(InlineKeyboardButton(text="⚙️ Cài đặt Shop & Bank", callback_data="adm:settings"))
-    if web_url and web_url.startswith("http"):
+    if _is_telegram_valid_public_url(web_url):
         kb.row(InlineKeyboardButton(text="🌐 Mở Web Admin Dashboard", url=f"{web_url.rstrip('/')}/admin"))
     return kb.as_markup()
 
