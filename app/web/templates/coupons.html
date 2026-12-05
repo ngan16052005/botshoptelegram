@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Mã giảm giá{% endblock %}
+{% block heading %}Mã giảm giá (Coupons){% endblock %}
+{% block subheading %}Tạo voucher giảm theo % hoặc tiền mặt, kiểm soát lượt dùng và giá trị đơn tối thiểu{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header"><div class="card-title">➕ Tạo mã giảm giá mới</div></div>
+  <form method="post" action="/admin/coupons/create">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="field">
+        <label>Mã Code</label>
+        <input name="code" required placeholder="VD: SALE20">
+      </div>
+      <div class="field">
+        <label>Loại giảm</label>
+        <select name="discount_type">
+          <option value="percent">Theo phần trăm (%)</option>
+          <option value="fixed">Số tiền cố định (VNĐ)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Giá trị giảm</label>
+        <input type="number" name="discount_value" required min="1" placeholder="10 hoặc 20000">
+      </div>
+      <div class="field">
+        <label>Giảm tối đa (VNĐ, tùy chọn)</label>
+        <input type="number" name="max_discount" min="0" placeholder="50000">
+      </div>
+      <div class="field">
+        <label>Đơn tối thiểu (VNĐ)</label>
+        <input type="number" name="min_order_amount" value="0" min="0">
+      </div>
+      <div class="field">
+        <label>Tổng lượt dùng (trống = ∞)</label>
+        <input type="number" name="max_uses" min="1" placeholder="100">
+      </div>
+      <div class="field">
+        <label>Giới hạn / mỗi khách</label>
+        <input type="number" name="per_user_limit" value="1" min="1">
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit">🎟️ Tạo mã giảm giá</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-header"><div class="card-title">📋 Danh sách mã giảm giá</div></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Mức giảm</th><th>Đơn tối thiểu</th><th>Đã dùng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+      <tbody>
+      {% for c in coupons %}
+        <tr>
+          <td><code>{{ c.code }}</code></td>
+          <td>
+            <strong>
+              {% if c.discount_type == 'percent' %}
+                {{ c.discount_value }}%{% if c.max_discount %} (tối đa {{ c.max_discount | vnd }}){% endif %}
+              {% else %}
+                {{ c.discount_value | vnd }}
+              {% endif %}
+            </strong>
+          </td>
+          <td>{{ c.min_order_amount | vnd }}</td>
+          <td>{{ c.used_count }} / {{ c.max_uses or '∞' }}</td>
+          <td>
+            <span class="pill {% if c.is_active %}pill-green{% else %}pill-gray{% endif %}">
+              {{ 'Đang bật' if c.is_active else 'Đã tắt' }}
+            </span>
+          </td>
+          <td>
+            <div class="inline-form">
+              <form method="post" action="/admin/coupons/{{ c.id }}/toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-ghost btn-sm" type="submit">{{ 'Tắt' if c.is_active else 'Bật' }}</button>
+              </form>
+              <form method="post" action="/admin/coupons/{{ c.id }}/delete">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" style="color:var(--text-muted)">Chưa có mã giảm giá nào.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

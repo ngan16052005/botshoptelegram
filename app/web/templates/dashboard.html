@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Tổng quan{% endblock %}
+{% block heading %}Tổng quan cửa hàng{% endblock %}
+{% block subheading %}Theo dõi doanh thu, đơn hàng, kho tự động và lệnh nạp tiền theo thời gian thực{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost btn-sm" href="/admin/backup">💾 Tải Backup DB</a>
+  <a class="btn btn-primary btn-sm" href="/admin/stock">📥 Nhập kho nhanh</a>
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Doanh thu hôm nay</div>
+    <div class="kpi-value">{{ stats.revenue_today | vnd }}</div>
+    <div class="kpi-meta">{{ stats.orders_today }} đơn hôm nay • 7 ngày: {{ stats.revenue_7d | vnd }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Doanh thu 30 ngày</div>
+    <div class="kpi-value">{{ stats.revenue_30d | vnd }}</div>
+    <div class="kpi-meta">Tổng toàn thời gian: {{ stats.revenue_total | vnd }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Nạp tiền hôm nay</div>
+    <div class="kpi-value">{{ stats.deposits_today | vnd }}</div>
+    <div class="kpi-meta">Tổng số dư ví khách: {{ stats.total_wallet_balance | vnd }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Khách hàng</div>
+    <div class="kpi-value">{{ stats.total_users }}</div>
+    <div class="kpi-meta">+{{ stats.new_users_today }} mới hôm nay • {{ stats.total_products }} sản phẩm</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Cần xử lý ngay</div>
+    <div class="kpi-value">{{ stats.pending_orders + stats.pending_deposits + stats.open_tickets }}</div>
+    <div class="kpi-meta">{{ stats.pending_orders }} đơn • {{ stats.pending_deposits }} nạp • {{ stats.open_tickets }} ticket</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">📈 Biểu đồ doanh thu & số đơn 14 ngày gần nhất</div>
+    </div>
+    <div class="chart-container">
+      <canvas id="revenueChart"
+              data-labels='{{ chart_labels_json | safe }}'
+              data-revenue='{{ chart_revenue_json | safe }}'
+              data-orders='{{ chart_orders_json | safe }}'></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">⚠️ Cảnh báo kho số sắp hết (≤ 5)</div>
+      <a class="btn btn-ghost btn-sm" href="/admin/stock">Nạp kho</a>
+    </div>
+    {% if stats.low_stock %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Sản phẩm</th><th>Tồn kho</th><th></th></tr></thead>
+          <tbody>
+          {% for pws in stats.low_stock %}
+            <tr>
+              <td><strong>{{ pws.product.name }}</strong></td>
+              <td><span class="pill {% if pws.available_stock == 0 %}pill-red{% else %}pill-amber{% endif %}">{{ pws.available_stock }}</span></td>
+              <td><a class="btn btn-ghost btn-sm" href="/admin/stock?product_id={{ pws.product.id }}">+ Nạp</a></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="color:var(--text-muted)">✅ Tất cả sản phẩm giao tự động đều đủ tồn kho.</p>
+    {% endif %}
+
+    <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px;">
+      <div class="card-title" style="margin-bottom:10px;">🏆 Top sản phẩm bán chạy</div>
+      {% for tp in stats.top_products %}
+        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--border);">
+          <span>{{ tp.name }} <small style="color:var(--text-muted)">({{ tp.qty }})</small></span>
+          <strong>{{ tp.revenue | vnd }}</strong>
+        </div>
+      {% else %}
+        <p style="color:var(--text-muted)">Chưa có đơn hàng.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="grid-equal">
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">🧾 Đơn hàng gần đây</div>
+      <a class="btn btn-ghost btn-sm" href="/admin/orders">Xem tất cả</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mã đơn</th><th>Khách</th><th>Tổng</th><th>Trạng thái</th></tr></thead>
+        <tbody>
+        {% for o in recent_orders %}
+          <tr>
+            <td><code>{{ o.order_code }}</code></td>
+            <td>{{ o.user.full_name if o.user else ('U#' ~ o.user_id) }}</td>
+            <td><strong>{{ o.total_amount | vnd }}</strong></td>
+            <td>
+              <span class="pill {% if o.status == 'completed' %}pill-green{% elif o.status in ('pending','processing') %}pill-amber{% else %}pill-red{% endif %}">
+                {{ o.status | badge }}
+              </span>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" style="color:var(--text-muted)">Chưa có đơn hàng nào.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">💳 Lệnh nạp tiền đang chờ</div>
+      <a class="btn btn-ghost btn-sm" href="/admin/deposits?status=pending">Quản lý nạp</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Mã nạp</th><th>Khách</th><th>Số tiền</th><th>Duyệt nhanh</th></tr></thead>
+        <tbody>
+        {% for d in pending_deps %}
+          <tr>
+            <td><code>{{ d.deposit_code }}</code></td>
+            <td>{{ d.user.full_name if d.user else ('U#' ~ d.user_id) }}</td>
+            <td><strong>{{ d.amount | vnd }}</strong></td>
+            <td>
+              <form class="inline-form" method="post" action="/admin/deposits/{{ d.id }}/approve">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-success btn-sm" type="submit">✓ Duyệt</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" style="color:var(--text-muted)">Không có lệnh nạp chờ duyệt.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

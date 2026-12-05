@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Cài đặt & Broadcast{% endblock %}
+{% block heading %}Cài đặt Shop, Thanh toán & Broadcast{% endblock %}
+{% block subheading %}Chỉnh sửa thông tin cửa hàng, tài khoản VietQR và phát thông báo hàng loạt không cần khởi động lại VPS{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header"><div class="card-title">⚙️ Cấu hình Shop & VietQR</div></div>
+    <form method="post" action="/admin/settings">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <div class="field">
+          <label>Tên cửa hàng</label>
+          <input name="shop_name" value="{{ s.shop_name }}" required>
+        </div>
+        <div class="field">
+          <label>Username hỗ trợ (không có @)</label>
+          <input name="support_username" value="{{ s.support_username }}">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Lời chào /start (hỗ trợ HTML & biến {shop_name})</label>
+        <textarea name="welcome_message">{{ s.welcome_message }}</textarea>
+      </div>
+
+      <div class="field">
+        <label>Banner thông báo nổi bật (để trống nếu tắt)</label>
+        <input name="announcement_banner" value="{{ s.announcement_banner }}" placeholder="VD: Khuyến mãi giảm 15% nhập mã SALE15!">
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Mã Ngân hàng VietQR (MB, VCB, TCB, ACB...)</label>
+          <input name="bank_id" value="{{ s.bank_id }}">
+        </div>
+        <div class="field">
+          <label>Số tài khoản nhận tiền</label>
+          <input name="bank_account_no" value="{{ s.bank_account_no }}">
+        </div>
+        <div class="field">
+          <label>Tên chủ tài khoản</label>
+          <input name="bank_account_name" value="{{ s.bank_account_name }}">
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Tiền tố nội dung CK (VD: NAP)</label>
+          <input name="payment_prefix" value="{{ s.payment_prefix }}">
+        </div>
+        <div class="field">
+          <label>Nạp tối thiểu (VNĐ)</label>
+          <input type="number" name="min_deposit_amount" value="{{ s.min_deposit_amount }}">
+        </div>
+        <div class="field">
+          <label>% Hoa hồng CTV (0-50)</label>
+          <input type="number" name="referral_percent" value="{{ s.referral_percent }}" min="0" max="50">
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Kênh bắt buộc tham gia (VD: @mychannel, trống = tắt)</label>
+          <input name="force_sub_channel" value="{{ s.force_sub_channel }}">
+        </div>
+        <div class="field">
+          <label>Chế độ bảo trì (Admin vẫn vào được)</label>
+          <select name="maintenance_mode">
+            <option value="0" {% if s.maintenance_mode != '1' %}selected{% endif %}>🟢 Đang hoạt động</option>
+            <option value="1" {% if s.maintenance_mode == '1' %}selected{% endif %}>🔧 Bật bảo trì</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" type="submit">💾 Lưu cấu hình</button>
+    </form>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">🔗 Webhook Thanh toán tự động</div></div>
+      <p style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
+        Dán URL tương ứng vào cổng thanh toán của bạn và cấu hình khóa bí mật trong file <code>.env</code> trên VPS:
+      </p>
+
+      <div class="field">
+        <label>SePay Webhook {% if has_sepay %}<span class="pill pill-green">Đã cấu hình Key</span>{% else %}<span class="pill pill-gray">Chưa đặt Key</span>{% endif %}</label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/sepay</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/sepay">Copy</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>PayOS Webhook {% if has_payos %}<span class="pill pill-green">Đã cấu hình Checksum</span>{% else %}<span class="pill pill-gray">Chưa đặt Key</span>{% endif %}</label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/payos</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/payos">Copy</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Casso Webhook {% if has_casso %}<span class="pill pill-green">Đã cấu hình Token</span>{% else %}<span class="pill pill-gray">Chưa đặt Token</span>{% endif %}</label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/casso</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/casso">Copy</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title">📣 Broadcast tới toàn bộ khách</div></div>
+      <form method="post" action="/admin/broadcast" onsubmit="return confirm('Gửi tin nhắn này tới TẤT CẢ khách hàng trên Telegram?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label>Nội dung thông báo (hỗ trợ HTML: &lt;b&gt;, &lt;i&gt;, &lt;code&gt;)</label>
+          <textarea name="message_html" required placeholder="🔥 <b>FLASH SALE HÔM NAY!</b>&#10;Nhập mã <code>SALE20</code> giảm ngay 20%..."></textarea>
+        </div>
+        <button class="btn btn-primary" type="submit">📣 Gửi Broadcast ngay</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title">💾 Sao lưu cơ sở dữ liệu</div></div>
+      {% if is_sqlite %}
+        <a class="btn btn-success" href="/admin/backup">⬇️ Tải file shop_backup.db (WAL-safe)</a>
+      {% else %}
+        <div class="code-box">docker compose exec postgres pg_dump -U shopuser shopdb &gt; backup.sql</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

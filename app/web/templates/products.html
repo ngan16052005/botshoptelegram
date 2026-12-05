@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}Sản phẩm & Danh mục{% endblock %}
+{% block heading %}Sản phẩm & Danh mục{% endblock %}
+{% block subheading %}Quản lý cả sản phẩm số giao tự động (có kho) lẫn dịch vụ / đơn đặt xử lý thủ công{% endblock %}
+
+{% block content %}
+<div class="grid-equal">
+  <div class="card">
+    <div class="card-header"><div class="card-title">📂 Thêm danh mục mới</div></div>
+    <form method="post" action="/admin/categories/create">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <div class="field">
+          <label>Icon Emoji</label>
+          <input name="emoji" value="🔑" maxlength="8">
+        </div>
+        <div class="field">
+          <label>Tên danh mục</label>
+          <input name="name" required placeholder="VD: Tài khoản AI & Key">
+        </div>
+        <div class="field">
+          <label>Thứ tự</label>
+          <input type="number" name="sort_order" value="0">
+        </div>
+      </div>
+      <div class="field">
+        <label>Mô tả ngắn</label>
+        <input name="description" placeholder="Giao tự động 24/7...">
+      </div>
+      <button class="btn btn-primary" type="submit">➕ Tạo danh mục</button>
+    </form>
+
+    <div style="margin-top:16px;" class="table-wrap">
+      <table>
+        <thead><tr><th>Danh mục</th><th>Số SP</th><th></th></tr></thead>
+        <tbody>
+        {% for cat, cnt in categories %}
+          <tr>
+            <td>{{ cat.emoji }} <strong>{{ cat.name }}</strong></td>
+            <td>{{ cnt }}</td>
+            <td>
+              <form method="post" action="/admin/categories/{{ cat.id }}/delete" onsubmit="return confirm('Xóa danh mục và toàn bộ sản phẩm bên trong?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3" style="color:var(--text-muted)">Chưa có danh mục nào.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">📦 Thêm sản phẩm mới</div></div>
+    <form method="post" action="/admin/products/create">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <div class="field">
+          <label>Danh mục</label>
+          <select name="category_id" required>
+            {% for cat, _ in categories %}
+              <option value="{{ cat.id }}">{{ cat.emoji }} {{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label>Hình thức giao hàng</label>
+          <select name="product_type">
+            <option value="digital_auto">⚡ Sản phẩm số giao tự động</option>
+            <option value="manual_service">🛠️ Dịch vụ / Giao thủ công</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label>Tên sản phẩm</label>
+        <input name="name" required placeholder="VD: ChatGPT Plus 1 tháng / Tăng 1000 Follow">
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Giá bán (VNĐ)</label>
+          <input type="number" name="price" required min="0" placeholder="50000">
+        </div>
+        <div class="field">
+          <label>Giá gốc gạch ngang (tùy chọn)</label>
+          <input type="number" name="original_price" min="0" placeholder="79000">
+        </div>
+      </div>
+      <div class="field">
+        <label>Mô tả sản phẩm</label>
+        <textarea name="description" placeholder="Thông tin chi tiết, hướng dẫn sử dụng..."></textarea>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Câu nhắc nhập thông tin (nếu là Dịch vụ / Thủ công)</label>
+          <input name="input_prompt" placeholder="VD: Nhập email cần nâng cấp hoặc SĐT & địa chỉ">
+        </div>
+        <div class="field">
+          <label>Ghi chú bảo hành</label>
+          <input name="warranty_note" placeholder="VD: Bảo hành full thời gian sử dụng">
+        </div>
+      </div>
+      <div class="field">
+        <label>Link ảnh minh họa / Telegram file_id (tùy chọn)</label>
+        <input name="image_url" placeholder="https://...">
+      </div>
+      <button class="btn btn-primary" type="submit">➕ Thêm sản phẩm</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">📋 Danh sách sản phẩm ({{ products | length }})</div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Sản phẩm</th><th>Loại</th><th>Giá</th><th>Kho / Đã bán</th><th>Trạng thái</th><th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for pws in products %}
+        {% set p = pws.product %}
+        <tr>
+          <td>#{{ p.id }}</td>
+          <td>
+            <strong>{{ p.name }}</strong>
+            <div style="font-size:12px;color:var(--text-muted)">{{ pws.category_emoji }} {{ pws.category_name }}</div>
+          </td>
+          <td>
+            {% if pws.is_digital %}
+              <span class="pill pill-blue">⚡ Tự động</span>
+            {% else %}
+              <span class="pill pill-amber">🛠️ Thủ công</span>
+            {% endif %}
+          </td>
+          <td><strong>{{ p.price | vnd }}</strong></td>
+          <td>
+            {% if pws.is_digital %}
+              Kho: <strong>{{ pws.available_stock }}</strong> •
+            {% endif %}
+            Bán: {{ p.sold_count }}
+          </td>
+          <td>
+            <span class="pill {% if p.is_active %}pill-green{% else %}pill-gray{% endif %}">
+              {{ 'Đang bán' if p.is_active else 'Đang ẩn' }}
+            </span>
+          </td>
+          <td>
+            <div class="inline-form">
+              {% if pws.is_digital %}
+                <a class="btn btn-primary btn-sm" href="/admin/stock?product_id={{ p.id }}">📥 Kho</a>
+              {% endif %}
+              <form method="post" action="/admin/products/{{ p.id }}/toggle">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-ghost btn-sm" type="submit">{{ 'Ẩn' if p.is_active else 'Hiện' }}</button>
+              </form>
+              <form method="post" action="/admin/products/{{ p.id }}/delete" onsubmit="return confirm('Xóa sản phẩm này?')">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" style="color:var(--text-muted)">Chưa có sản phẩm nào.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

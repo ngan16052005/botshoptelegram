@@ -1,0 +1,20 @@
+[Unit]
+Description=Telegram Hybrid Sales Bot & FastAPI Admin Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=botshop
+Group=botshop
+WorkingDirectory=/opt/botbanhang
+EnvironmentFile=/opt/botbanhang/.env
+ExecStart=/opt/botbanhang/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080 --workers 1 --proxy-headers --forwarded-allow-ips *
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

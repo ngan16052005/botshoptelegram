@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Khách hàng{% endblock %}
+{% block heading %}Quản lý Khách hàng ({{ total }}){% endblock %}
+{% block subheading %}Tra cứu khách hàng, điều chỉnh số dư ví (+ / -) và khóa tài khoản vi phạm{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/admin/users" class="inline-form" style="margin-bottom:14px;">
+    <input name="q" value="{{ search_q }}" placeholder="Tìm tên, @username, Telegram ID..." style="max-width:280px;">
+    <button class="btn btn-primary btn-sm" type="submit">🔎 Tìm</button>
+  </form>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>ID / TG</th><th>Khách hàng</th><th>Số dư ví</th><th>Đã nạp / Đã chi</th><th>Trạng thái</th><th>Điều chỉnh số dư</th><th>Khóa</th></tr>
+      </thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td>
+            <strong>#{{ u.id }}</strong>
+            <div style="font-size:11px;color:var(--text-muted)">TG: {{ u.tg_id }}</div>
+          </td>
+          <td>
+            <strong>{{ u.full_name }}</strong>
+            {% if u.username %}<div style="font-size:12px;color:var(--accent)">@{{ u.username }}</div>{% endif %}
+          </td>
+          <td><strong style="color:#86efac">{{ u.balance | vnd }}</strong></td>
+          <td>
+            Nạp: {{ u.total_deposited | vnd }}<br>
+            Chi: {{ u.total_spent | vnd }} • CTV: {{ u.total_commission | vnd }}
+          </td>
+          <td>
+            <span class="pill {% if u.is_banned %}pill-red{% else %}pill-green{% endif %}">
+              {{ 'Bị khóa' if u.is_banned else 'Hoạt động' }}
+            </span>
+          </td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.id }}/balance" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="number" name="delta" required placeholder="+50000 / -20000" style="width:125px;">
+              <input name="reason" placeholder="Lý do..." style="width:130px;">
+              <button class="btn btn-primary btn-sm" type="submit">Lưu</button>
+            </form>
+          </td>
+          <td>
+            <form method="post" action="/admin/users/{{ u.id }}/ban">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="is_banned" value="{{ '0' if u.is_banned else '1' }}">
+              <button class="btn {% if u.is_banned %}btn-success{% else %}btn-danger{% endif %} btn-sm" type="submit">
+                {{ 'Mở khóa' if u.is_banned else 'Khóa' }}
+              </button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" style="color:var(--text-muted)">Chưa có khách hàng nào.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

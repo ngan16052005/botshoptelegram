@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Kho hàng số{% endblock %}
+{% block heading %}Kho hàng số (Digital Inventory){% endblock %}
+{% block subheading %}Nạp tài khoản / key / mã kích hoạt hàng loạt — tự động lọc trùng và xuất kho tức thì khi khách mua{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header"><div class="card-title">📥 Nhập kho hàng loạt</div></div>
+  <form method="post" action="/admin/stock/import" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-grid">
+      <div class="field">
+        <label>Chọn sản phẩm giao tự động</label>
+        <select name="product_id" required>
+          {% for pws in digital_products %}
+            <option value="{{ pws.product.id }}" {% if selected_product_id == pws.product.id %}selected{% endif %}>
+              #{{ pws.product.id }} — {{ pws.product.name }} (Còn {{ pws.available_stock }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Hoặc tải lên file .txt (mỗi dòng 1 mục)</label>
+        <input type="file" name="stock_file" accept=".txt,.csv">
+      </div>
+    </div>
+    <div class="field">
+      <label>Dán danh sách tài khoản / key (mỗi dòng 1 sản phẩm)</label>
+      <textarea name="raw_lines" rows="5" placeholder="email1@domain.com|pass123|2fa&#10;email2@domain.com|pass456|2fa&#10;KEY-XXXX-YYYY-ZZZZ"></textarea>
+    </div>
+    <button class="btn btn-primary" type="submit">⚡ Nạp vào kho</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">🔑 Danh sách kho ({{ stock_rows | length }} mục hiển thị)</div>
+    <form method="get" action="/admin/stock" class="inline-form">
+      <select name="product_id" style="width:auto">
+        <option value="">Tất cả sản phẩm</option>
+        {% for pws in digital_products %}
+          <option value="{{ pws.product.id }}" {% if selected_product_id == pws.product.id %}selected{% endif %}>
+            {{ pws.product.name }} ({{ pws.available_stock }})
+          </option>
+        {% endfor %}
+      </select>
+      <select name="status" style="width:auto">
+        <option value="available" {% if selected_status == 'available' %}selected{% endif %}>Chưa bán</option>
+        <option value="sold" {% if selected_status == 'sold' %}selected{% endif %}>Đã bán</option>
+        <option value="all" {% if selected_status == 'all' %}selected{% endif %}>Tất cả</option>
+      </select>
+      <button class="btn btn-ghost btn-sm" type="submit">Lọc</button>
+    </form>
+  </div>
+
+  {% if selected_product_id %}
+    <div style="margin-bottom:12px;">
+      <form method="post" action="/admin/stock/clear/{{ selected_product_id }}" onsubmit="return confirm('Xóa toàn bộ hàng CHƯA BÁN của sản phẩm này?')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-danger btn-sm" type="submit">🧹 Xóa toàn bộ kho chưa bán của SP #{{ selected_product_id }}</button>
+      </form>
+    </div>
+  {% endif %}
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ID</th><th>Sản phẩm</th><th>Nội dung</th><th>Trạng thái</th><th>Thời gian</th><th></th></tr></thead>
+      <tbody>
+      {% for row in stock_rows %}
+        <tr>
+          <td>#{{ row.id }}</td>
+          <td>{{ prod_name_map.get(row.product_id, '#' ~ row.product_id) }}</td>
+          <td><div class="code-box">{{ row.content }}</div></td>
+          <td>
+            <span class="pill {% if row.status == 'available' %}pill-green{% else %}pill-gray{% endif %}">
+              {{ 'Sẵn sàng' if row.status == 'available' else 'Đã bán (Đơn #' ~ (row.order_id or '') ~ ')' }}
+            </span>
+          </td>
+          <td>{{ row.created_at | dt }}</td>
+          <td>
+            {% if row.status == 'available' %}
+              <form method="post" action="/admin/stock/{{ row.id }}/delete">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" style="color:var(--text-muted)">Kho chưa có dữ liệu khớp bộ lọc.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

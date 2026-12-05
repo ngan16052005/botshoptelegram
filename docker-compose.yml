@@ -1,0 +1,53 @@
+services:
+  bot:
+    build: .
+    container_name: telegram-sales-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # Optional: Automatic HTTPS reverse proxy (enable via: docker compose --profile https up -d)
+  # Requires DOMAIN=shop.yourdomain.com in .env pointing A-record to your VPS IP
+  caddy:
+    image: caddy:2-alpine
+    container_name: telegram-sales-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - bot
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Optional: PostgreSQL for high-traffic shops (enable via: docker compose --profile postgres up -d)
+  postgres:
+    image: postgres:16-alpine
+    container_name: telegram-sales-postgres
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shopuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMePgPass123!}
+      POSTGRES_DB: ${POSTGRES_DB:-shopdb}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pg_data:

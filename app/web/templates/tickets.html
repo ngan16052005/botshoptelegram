@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Hỗ trợ & Bảo hành{% endblock %}
+{% block heading %}Ticket Hỗ trợ & Bảo hành{% endblock %}
+{% block subheading %}Trả lời ticket ngay từ trình duyệt — tin nhắn tự động đẩy thẳng về Telegram khách hàng{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:14px;">
+  <a class="btn {% if not filter_status %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/tickets">Tất cả</a>
+  <a class="btn {% if filter_status == 'open' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/tickets?status=open">🟡 Đang mở</a>
+  <a class="btn {% if filter_status == 'answered' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/tickets?status=answered">🔵 Đã trả lời</a>
+  <a class="btn {% if filter_status == 'closed' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/tickets?status=closed">⚫ Đã đóng</a>
+</div>
+
+{% for tk in tickets %}
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <code>{{ tk.ticket_code }}</code> — <strong>{{ tk.subject }}</strong>
+        <div style="font-size:12px;color:var(--text-muted)">
+          Khách: {{ tk.user.full_name if tk.user else ('U#' ~ tk.user_id) }} • Cập nhật: {{ tk.updated_at | dt }}
+        </div>
+      </div>
+      <div class="inline-form">
+        <span class="pill {% if tk.status == 'open' %}pill-amber{% elif tk.status == 'answered' %}pill-blue{% else %}pill-gray{% endif %}">
+          {{ tk.status | badge }}
+        </span>
+        {% if tk.status != 'closed' %}
+          <form method="post" action="/admin/tickets/{{ tk.id }}/close">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost btn-sm" type="submit">🔒 Đóng</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+      {% for m in tk.messages %}
+        <div class="code-box" style="color:{% if m.sender_role == 'admin' %}#86efac{% else %}#e2e8f0{% endif %};">
+          <strong>{{ '🛡️ Admin' if m.sender_role == 'admin' else '👤 Khách' }}</strong> ({{ m.created_at | dt }}):
+          <div style="margin-top:4px;white-space:pre-wrap;">{{ m.message }}</div>
+        </div>
+      {% endfor %}
+    </div>
+
+    {% if tk.status != 'closed' %}
+      <form method="post" action="/admin/tickets/{{ tk.id }}/reply" class="inline-form" style="width:100%;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input name="message" required placeholder="Nhập phản hồi gửi tới Telegram của khách..." style="flex:1;">
+        <button class="btn btn-primary btn-sm" type="submit">📤 Gửi trả lời</button>
+      </form>
+    {% endif %}
+  </div>
+{% else %}
+  <div class="card"><p style="color:var(--text-muted)">Không có ticket nào khớp bộ lọc.</p></div>
+{% endfor %}
+{% endblock %}
