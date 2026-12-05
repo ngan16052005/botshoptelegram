@@ -54,9 +54,24 @@
           <label>Nạp tối thiểu (VNĐ)</label>
           <input type="number" name="min_deposit_amount" value="{{ s.min_deposit_amount }}">
         </div>
+      </div>
+
+      <div class="form-grid">
         <div class="field">
-          <label>% Hoa hồng CTV (0-50)</label>
-          <input type="number" name="referral_percent" value="{{ s.referral_percent }}" min="0" max="50">
+          <label>🌟 Điểm thưởng mời /start (0 = tắt)</label>
+          <input type="number" name="referral_signup_points" value="{{ s.referral_signup_points }}" min="0">
+        </div>
+        <div class="field">
+          <label>🛍️ Mỗi X VNĐ đơn F1 = +1 điểm (0 = tắt)</label>
+          <input type="number" name="referral_order_vnd_per_point" value="{{ s.referral_order_vnd_per_point }}" min="0">
+        </div>
+        <div class="field">
+          <label>💱 Quy đổi: 1 điểm = ? VNĐ</label>
+          <input type="number" name="point_to_vnd_rate" value="{{ s.point_to_vnd_rate }}" min="1">
+        </div>
+        <div class="field">
+          <label>🎯 Số điểm tối thiểu để đổi Ví</label>
+          <input type="number" name="min_redeem_points" value="{{ s.min_redeem_points }}" min="1">
         </div>
       </div>
 

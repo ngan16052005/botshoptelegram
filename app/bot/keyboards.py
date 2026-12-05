@@ -484,6 +484,30 @@ def admin_coupons_kb(coupons: list[Coupon]) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+def affiliate_kb(
+    points: int,
+    min_redeem: int,
+    point_rate: int,
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    if points >= min_redeem:
+        kb.row(
+            InlineKeyboardButton(
+                text=t("kb_redeem_all", lang, pts=f"{points:,}", vnd=fmt_vnd(points * point_rate, lang)),
+                callback_data="aff:redeem_all",
+            )
+        )
+        kb.row(
+            InlineKeyboardButton(
+                text=t("kb_redeem_custom", lang),
+                callback_data="aff:redeem_custom",
+            )
+        )
+    kb.row(InlineKeyboardButton(text=t("kb_point_history", lang), callback_data="aff:history"))
+    return kb.as_markup()
+
+
 def admin_settings_kb(settings_map: dict[str, str]) -> InlineKeyboardMarkup:
     maint = settings_map.get("maintenance_mode", "0") == "1"
     kb = InlineKeyboardBuilder()
@@ -501,10 +525,17 @@ def admin_settings_kb(settings_map: dict[str, str]) -> InlineKeyboardMarkup:
     )
     kb.row(
         InlineKeyboardButton(text="💵 Nạp tối thiểu", callback_data="adm:set:min_deposit_amount"),
-        InlineKeyboardButton(text="🎁 % Hoa hồng CTV", callback_data="adm:set:referral_percent"),
+        InlineKeyboardButton(text="🌟 Điểm mời /start", callback_data="adm:set:referral_signup_points"),
     )
     kb.row(
+        InlineKeyboardButton(text="🛍️ VNĐ / 1 điểm đơn", callback_data="adm:set:referral_order_vnd_per_point"),
+        InlineKeyboardButton(text="💱 Tỷ giá 1 điểm→VNĐ", callback_data="adm:set:point_to_vnd_rate"),
+    )
+    kb.row(
+        InlineKeyboardButton(text="🎯 Mốc đổi tối thiểu", callback_data="adm:set:min_redeem_points"),
         InlineKeyboardButton(text="📢 Kênh bắt buộc sub", callback_data="adm:set:force_sub_channel"),
+    )
+    kb.row(
         InlineKeyboardButton(text="💬 Support @user", callback_data="adm:set:support_username"),
     )
     kb.row(

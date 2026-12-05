@@ -10,11 +10,12 @@ from aiogram import BaseMiddleware, Bot
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
 from app.bot.keyboards import force_sub_keyboard
+from app.bot.notifications import notify_referral_signup_points
 from app.bot.utils import is_admin_tg
 from app.database import get_session_factory
 from app.i18n import normalize_lang, t
 from app.services.settings_service import get_all_settings
-from app.services.user_service import get_or_create_user
+from app.services.user_service import adjust_user_points, get_or_create_user
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ class DbAndAccessMiddleware(BaseMiddleware):
                         if raw_ref.isdigit():
                             ref_tg_id = int(raw_ref)
 
-                db_user, _ = await get_or_create_user(
+                db_user, is_new_user = await get_or_create_user(
                     session,
                     tg_id=tg_user.id,
                     username=tg_user.username,
@@ -88,7 +89,39 @@ class DbAndAccessMiddleware(BaseMiddleware):
                     referrer_tg_id=ref_tg_id,
                     language_code=getattr(tg_user, "language_code", None),
                 )
+                signup_award_info: tuple[int, int, int, str] | None = None
+                if is_new_user and db_user.referrer_id:
+                    try:
+                        signup_pts = max(0, int(settings_map.get("referral_signup_points") or "1"))
+                    except ValueError:
+                        signup_pts = 1
+                    if signup_pts > 0:
+                        ref_user, _ = await adjust_user_points(
+                            session,
+                            user_id=db_user.referrer_id,
+                            delta=signup_pts,
+                            tx_type="ref_signup",
+                            description=f"Thưởng +{signup_pts} điểm mời thành viên mới #{db_user.id}",
+                            reference_code=f"REFU{db_user.id}",
+                            allow_negative=True,
+                        )
+                        signup_award_info = (
+                            int(ref_user.tg_id),
+                            signup_pts,
+                            int(ref_user.points),
+                            ref_user.language,
+                        )
                 await session.commit()
+                if signup_award_info is not None:
+                    ref_tg, pts_e, tot_p, ref_l = signup_award_info
+                    await notify_referral_signup_points(
+                        data.get("bot"),
+                        referrer_tg_id=ref_tg,
+                        points_earned=pts_e,
+                        total_points=tot_p,
+                        friend_name=db_user.full_name,
+                        user_lang=ref_l,
+                    )
                 data["db_user"] = db_user
                 lang = normalize_lang(getattr(db_user, "language", "vi"))
                 data["lang"] = lang

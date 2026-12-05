@@ -20,7 +20,7 @@ from app.models import (
 from app.services.cart_service import clear_cart
 from app.services.coupon_service import CouponError, validate_and_calculate_coupon
 from app.services.settings_service import get_setting
-from app.services.user_service import adjust_wallet_balance
+from app.services.user_service import adjust_user_points, adjust_wallet_balance
 
 
 class OutOfStockError(ValueError):
@@ -38,6 +38,7 @@ class CheckoutResult:
     buyer: User
     referrer_tg_id: int | None
     commission_amount: int
+    commission_points: int = 0
 
 
 def _generate_order_code() -> str:
@@ -215,27 +216,27 @@ async def checkout_items(
             )
         )
 
-    # Referral commission
+    # Referral reward points on completed order
     referrer_tg_id: int | None = None
     commission_amount = 0
+    commission_points = 0
     if buyer.referrer_id and total_amount > 0:
-        ref_pct_str = await get_setting(session, "referral_percent", "0")
+        vnd_per_pt_str = await get_setting(session, "referral_order_vnd_per_point", "10000")
         try:
-            ref_pct = max(0, min(50, int(ref_pct_str)))
+            vnd_per_pt = max(0, int(vnd_per_pt_str))
         except ValueError:
-            ref_pct = 0
-        if ref_pct > 0:
-            commission_amount = (total_amount * ref_pct) // 100
-            if commission_amount > 0:
-                ref_user, _ = await adjust_wallet_balance(
+            vnd_per_pt = 10000
+        if vnd_per_pt > 0:
+            commission_points = total_amount // vnd_per_pt
+            if commission_points > 0:
+                ref_user, _ = await adjust_user_points(
                     session,
                     user_id=buyer.referrer_id,
-                    delta=commission_amount,
-                    tx_type="commission",
-                    description=f"Hoa hồng {ref_pct}% đơn {order_code} từ user #{buyer.id}",
+                    delta=commission_points,
+                    tx_type="ref_order",
+                    description=f"Thưởng +{commission_points} điểm đơn {order_code} từ user #{buyer.id}",
                     reference_code=order_code,
                     allow_negative=True,
-                    track_commission=True,
                 )
                 referrer_tg_id = int(ref_user.tg_id)
 
@@ -249,6 +250,7 @@ async def checkout_items(
         buyer=buyer,
         referrer_tg_id=referrer_tg_id,
         commission_amount=commission_amount,
+        commission_points=commission_points,
     )
 
 

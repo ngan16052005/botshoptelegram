@@ -95,11 +95,15 @@ async def test_zero_downtime_sqlite_migration_adds_language_column(tmp_path) -> 
     await init_db()
     await dispose_db()
 
-    # Verify language column was added without losing existing row
+    # Verify language & points columns were added without losing existing row
     conn2 = sqlite3.connect(str(db_file))
-    row = conn2.execute("SELECT full_name, balance, language FROM users WHERE tg_id = 6379589065").fetchone()
+    row = conn2.execute(
+        "SELECT full_name, balance, language, points, total_points_earned FROM users WHERE tg_id = 6379589065"
+    ).fetchone()
+    tables = {r[0] for r in conn2.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
     conn2.close()
-    assert row == ("Legacy Admin", 50000, "vi")
+    assert row == ("Legacy Admin", 50000, "vi", 0, 0)
+    assert "point_transactions" in tables
 
 
 def test_web_admin_language_switcher(tmp_path) -> None:

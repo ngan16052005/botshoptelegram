@@ -427,9 +427,9 @@ MESSAGES: dict[str, dict[str, str]] = {
             "💰 <b>VÍ TIỀN CỦA BẠN</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "• Số dư khả dụng: <b>{balance}</b>\n"
+            "• Điểm thưởng CTV: <b>{points} điểm</b>\n"
             "• Tổng đã nạp: {deposited}\n"
             "• Tổng đã chi tiêu: {spent}\n"
-            "• Tổng hoa hồng CTV: {commission}\n"
             "• Mã nạp nhanh cá nhân: <code>{personal_code}</code>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "⚡ Hỗ trợ nạp VietQR tự động 24/7 (cộng tiền trong 3–10 giây) & duyệt tay qua ảnh bill."
@@ -438,9 +438,9 @@ MESSAGES: dict[str, dict[str, str]] = {
             "💰 <b>YOUR WALLET</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "• Available Balance: <b>{balance}</b>\n"
+            "• Reward Points: <b>{points} pts</b>\n"
             "• Total Topped Up: {deposited}\n"
             "• Total Spent: {spent}\n"
-            "• Affiliate Commission: {commission}\n"
             "• Personal Fast Top-up Code: <code>{personal_code}</code>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "⚡ 24/7 automatic VietQR top-up (credited in 3–10s) & manual receipt review."
@@ -588,32 +588,94 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "📥 Items for order <code>{code}</code>",
     },
 
-    # Affiliate
+    # Affiliate & Reward Points
+    "kb_redeem_all": {
+        "vi": "💸 Đổi toàn bộ ({pts} điểm → {vnd})",
+        "en": "💸 Redeem All ({pts} pts → {vnd})",
+    },
+    "kb_redeem_custom": {
+        "vi": "✏️ Nhập số điểm muốn đổi",
+        "en": "✏️ Redeem Custom Points",
+    },
+    "kb_point_history": {
+        "vi": "📜 Lịch sử tích điểm",
+        "en": "📜 Points History",
+    },
+    "kb_back_affiliate": {
+        "vi": "⬅️ Quay lại Cộng tác viên",
+        "en": "⬅️ Back to Affiliate",
+    },
     "affiliate_page": {
         "vi": (
-            "🎁 <b>CHƯƠNG TRÌNH CỘNG TÁC VIÊN (AFFILIATE)</b>\n"
+            "🎁 <b>CHƯƠNG TRÌNH CỘNG TÁC VIÊN & TÍCH ĐIỂM</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
-            "Chia sẻ link bên dưới cho bạn bè. Mỗi khi người bạn giới thiệu mua hàng thành công, bạn tự động nhận ngay <b>{pct}%</b> giá trị đơn hàng cộng thẳng vào Ví!\n\n"
+            "📌 <b>Cách tích điểm:</b>\n"
+            "• Mời 1 bạn mới bấm link <code>/start</code>: <b>+{signup_pts} điểm</b>\n"
+            "• Bạn bè mua hàng: cứ mỗi <b>{vnd_per_pt}</b> nhận thêm <b>+1 điểm</b>\n"
+            "• Quy đổi sang Ví: <b>1 điểm = {rate}</b> (tối thiểu <b>{min_pts} điểm</b>)\n\n"
             "🔗 <b>Link giới thiệu của bạn:</b>\n<code>{link}</code>\n\n"
             "📊 <b>Thống kê của bạn:</b>\n"
             "• Số người đã mời: <b>{invited}</b>\n"
-            "• Tổng hoa hồng đã nhận: <b>{commission}</b>\n\n"
-            "🏆 <b>TOP CỘNG TÁC VIÊN:</b>\n{leaderboard}"
+            "• Điểm hiện có: <b>{points} điểm</b> (≈ {redeem_val})\n"
+            "• Tổng điểm đã tích: <b>{total_points} điểm</b>\n\n"
+            "🏆 <b>TOP TÍCH ĐIỂM CTV:</b>\n{leaderboard}"
         ),
         "en": (
-            "🎁 <b>AFFILIATE & REFERRAL PROGRAM</b>\n"
+            "🎁 <b>AFFILIATE & REWARD POINTS PROGRAM</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
-            "Share your referral link below. Whenever an invited friend completes a purchase, you automatically earn <b>{pct}%</b> commission straight into your Wallet!\n\n"
+            "📌 <b>How to Earn Points:</b>\n"
+            "• Each new friend who joins via your link: <b>+{signup_pts} pt(s)</b>\n"
+            "• Friend purchases: earn <b>+1 pt</b> for every <b>{vnd_per_pt}</b> spent\n"
+            "• Redeem to Wallet: <b>1 pt = {rate}</b> (minimum <b>{min_pts} pts</b>)\n\n"
             "🔗 <b>Your Referral Link:</b>\n<code>{link}</code>\n\n"
             "📊 <b>Your Stats:</b>\n"
             "• Invited Users: <b>{invited}</b>\n"
-            "• Total Commission Earned: <b>{commission}</b>\n\n"
+            "• Current Points: <b>{points} pts</b> (≈ {redeem_val})\n"
+            "• Lifetime Points Earned: <b>{total_points} pts</b>\n\n"
             "🏆 <b>TOP AFFILIATES:</b>\n{leaderboard}"
         ),
     },
     "affiliate_no_lb": {
         "vi": "<i>Chưa có dữ liệu bảng xếp hạng.</i>",
         "en": "<i>No leaderboard data yet.</i>",
+    },
+    "redeem_custom_prompt": {
+        "vi": (
+            "✏️ <b>ĐỔI ĐIỂM SANG VÍ</b>\n"
+            "• Điểm hiện có: <b>{points} điểm</b>\n"
+            "• Tỷ giá: <b>1 điểm = {rate}</b> (tối thiểu <b>{min_pts} điểm</b>)\n\n"
+            "Nhập số điểm bạn muốn quy đổi (VD: <code>{min_pts}</code>):"
+        ),
+        "en": (
+            "✏️ <b>REDEEM POINTS TO WALLET</b>\n"
+            "• Available Points: <b>{points} pts</b>\n"
+            "• Rate: <b>1 pt = {rate}</b> (minimum <b>{min_pts} pts</b>)\n\n"
+            "Enter the number of points to redeem (e.g. <code>{min_pts}</code>):"
+        ),
+    },
+    "redeem_success": {
+        "vi": (
+            "✅ <b>ĐỔI ĐIỂM THÀNH CÔNG!</b>\n"
+            "• Đã quy đổi: <b>-{pts} điểm</b>\n"
+            "• Cộng vào Ví: <b>+{vnd}</b>\n"
+            "• Điểm còn lại: <b>{rem_pts} điểm</b>\n"
+            "• Số dư Ví mới: <b>{balance}</b>"
+        ),
+        "en": (
+            "✅ <b>POINTS REDEEMED SUCCESSFULLY!</b>\n"
+            "• Redeemed: <b>-{pts} pts</b>\n"
+            "• Credited to Wallet: <b>+{vnd}</b>\n"
+            "• Remaining Points: <b>{rem_pts} pts</b>\n"
+            "• New Wallet Balance: <b>{balance}</b>"
+        ),
+    },
+    "point_history_empty": {
+        "vi": "📜 Bạn chưa có lịch sử tích điểm nào.",
+        "en": "📜 No points history yet.",
+    },
+    "point_history_title": {
+        "vi": "📜 <b>LỊCH SỬ ĐIỂM THƯỞNG (15 gần nhất)</b>\n",
+        "en": "📜 <b>REWARD POINTS HISTORY (Latest 15)</b>\n",
     },
 
     # Tickets
@@ -727,6 +789,30 @@ MESSAGES: dict[str, dict[str, str]] = {
             "🎁 <b>AFFILIATE COMMISSION RECEIVED!</b>\n"
             "• Reward: <b>+{amt}</b> credited to your wallet\n"
             "• Source: Order <code>{code}</code> from your referral"
+        ),
+    },
+    "notif_ref_signup_points": {
+        "vi": (
+            "🌟 <b>CỘNG ĐIỂM MỜI BẠN MỚI!</b>\n"
+            "• Bạn vừa nhận <b>+{pts} điểm</b> khi <b>{friend}</b> tham gia shop qua link của bạn.\n"
+            "• Tổng điểm hiện có: <b>{total_pts} điểm</b> (vào mục Cộng tác viên để đổi sang Ví)."
+        ),
+        "en": (
+            "🌟 <b>NEW REFERRAL SIGNUP BONUS!</b>\n"
+            "• You earned <b>+{pts} pt(s)</b> because <b>{friend}</b> joined via your referral link.\n"
+            "• Current Points: <b>{total_pts} pts</b> (open Affiliate to redeem to Wallet)."
+        ),
+    },
+    "notif_ref_order_points": {
+        "vi": (
+            "🌟 <b>CỘNG ĐIỂM THƯỞNG CTV!</b>\n"
+            "• Điểm thưởng: <b>+{pts} điểm</b> từ đơn hàng <code>{code}</code> của bạn bè.\n"
+            "• Tổng điểm hiện có: <b>{total_pts} điểm</b> (vào mục Cộng tác viên để đổi sang Ví)."
+        ),
+        "en": (
+            "🌟 <b>AFFILIATE ORDER POINTS EARNED!</b>\n"
+            "• Reward: <b>+{pts} pt(s)</b> from your referral's order <code>{code}</code>.\n"
+            "• Current Points: <b>{total_pts} pts</b> (open Affiliate to redeem to Wallet)."
         ),
     },
     "notif_ticket_reply": {

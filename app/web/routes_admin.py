@@ -74,6 +74,7 @@ from app.services.ticket_service import (
     list_tickets,
 )
 from app.services.user_service import (
+    adjust_user_points,
     adjust_wallet_balance,
     list_users,
     set_user_ban,
@@ -815,6 +816,36 @@ async def web_adjust_user_balance(
         return _redirect_msg("/admin/users", str(exc), kind="err")
 
 
+@router.post("/admin/users/{uid}/points")
+async def web_adjust_user_points(
+    uid: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    delta: int = Form(...),
+    reason: str = Form("Admin điều chỉnh điểm thưởng"),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    try:
+        user, _ = await adjust_user_points(
+            session,
+            user_id=uid,
+            delta=delta,
+            tx_type="admin_adjust",
+            description=reason,
+            allow_negative=True,
+        )
+        await session.commit()
+        sign = "+" if delta > 0 else ""
+        return _redirect_msg(
+            "/admin/users", f"Đã cập nhật điểm user #{uid} ({sign}{delta:,} điểm → {user.points:,} điểm)"
+        )
+    except ValueError as exc:
+        return _redirect_msg("/admin/users", str(exc), kind="err")
+
+
 @router.post("/admin/users/{uid}/ban")
 async def web_toggle_user_ban(
     uid: int,
@@ -1034,7 +1065,10 @@ async def web_save_settings(
     bank_account_name: str = Form(""),
     payment_prefix: str = Form("NAP"),
     min_deposit_amount: str = Form("10000"),
-    referral_percent: str = Form("5"),
+    referral_signup_points: str = Form("1"),
+    referral_order_vnd_per_point: str = Form("10000"),
+    point_to_vnd_rate: str = Form("1000"),
+    min_redeem_points: str = Form("10"),
     force_sub_channel: str = Form(""),
     announcement_banner: str = Form(""),
     maintenance_mode: str = Form("0"),
@@ -1055,7 +1089,10 @@ async def web_save_settings(
             "bank_account_name": bank_account_name,
             "payment_prefix": payment_prefix,
             "min_deposit_amount": min_deposit_amount,
-            "referral_percent": referral_percent,
+            "referral_signup_points": referral_signup_points,
+            "referral_order_vnd_per_point": referral_order_vnd_per_point,
+            "point_to_vnd_rate": point_to_vnd_rate,
+            "min_redeem_points": min_redeem_points,
             "force_sub_channel": force_sub_channel,
             "announcement_banner": announcement_banner,
             "maintenance_mode": "1" if maintenance_mode in ("1", "on", "true") else "0",

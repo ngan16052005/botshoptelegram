@@ -15,7 +15,11 @@ from app.bot.keyboards import (
     quick_buy_confirm_kb,
     quick_buy_qty_kb,
 )
-from app.bot.notifications import notify_new_order_to_admins, notify_referral_commission
+from app.bot.notifications import (
+    notify_new_order_to_admins,
+    notify_referral_commission,
+    notify_referral_order_points,
+)
 from app.bot.states import ShopStates
 from app.bot.utils import (
     build_text_document,
@@ -106,19 +110,31 @@ async def send_checkout_success(
     order.items = result.items
     await notify_new_order_to_admins(bot, order)
 
-    if result.referrer_tg_id and result.commission_amount > 0:
+    if result.referrer_tg_id and (result.commission_points > 0 or result.commission_amount > 0):
         ref_lang = "vi"
+        ref_total_pts = 0
         if session is not None and result.buyer.referrer_id:
             ref_u = await get_user_by_id(session, result.buyer.referrer_id)
             if ref_u:
                 ref_lang = ref_u.language
-        await notify_referral_commission(
-            bot,
-            referrer_tg_id=result.referrer_tg_id,
-            commission_amount=result.commission_amount,
-            order_code=order.order_code,
-            user_lang=ref_lang,
-        )
+                ref_total_pts = int(ref_u.points)
+        if result.commission_points > 0:
+            await notify_referral_order_points(
+                bot,
+                referrer_tg_id=result.referrer_tg_id,
+                points_earned=result.commission_points,
+                total_points=ref_total_pts,
+                order_code=order.order_code,
+                user_lang=ref_lang,
+            )
+        elif result.commission_amount > 0:
+            await notify_referral_commission(
+                bot,
+                referrer_tg_id=result.referrer_tg_id,
+                commission_amount=result.commission_amount,
+                order_code=order.order_code,
+                user_lang=ref_lang,
+            )
 
 
 def _format_product_card(pws: ProductWithStock, lang: str) -> str:

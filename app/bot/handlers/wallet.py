@@ -36,9 +36,9 @@ def _wallet_overview_text(db_user: User, shop_settings: dict[str, str], lang: st
         "wallet_overview",
         lang,
         balance=fmt_vnd(db_user.balance, lang),
+        points=f"{db_user.points:,}",
         deposited=fmt_vnd(db_user.total_deposited, lang),
         spent=fmt_vnd(db_user.total_spent, lang),
-        commission=fmt_vnd(db_user.total_commission, lang),
         personal_code=esc(personal_code),
     )
 

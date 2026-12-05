@@ -17,9 +17,13 @@ from app.services.stock_service import bulk_import_stock, count_available_stock
 from app.services.ticket_service import add_ticket_message, close_ticket, create_ticket
 from app.services.user_service import (
     InsufficientBalanceError,
+    InsufficientPointsError,
+    adjust_user_points,
     adjust_wallet_balance,
     get_or_create_user,
+    get_point_history,
     get_wallet_history,
+    redeem_points_to_wallet,
 )
 
 
@@ -102,12 +106,37 @@ async def test_full_digital_checkout_coupon_and_referral(db_session: AsyncSessio
     assert delivered == ["KEY-AAA-111", "KEY-BBB-222"]
     assert await count_available_stock(db_session, prod.id) == 1
 
-    # 6. Referrer got 10% commission = 8,500đ
+    # 6. Referrer got order reward points (85,000đ // 10,000đ = 8 points)
     assert result.referrer_tg_id == 10001
-    assert result.commission_amount == 8500
+    assert result.commission_points == 8
     await db_session.refresh(referrer)
-    assert referrer.balance == 8500
-    assert referrer.total_commission == 8500
+    assert referrer.points == 8
+    assert referrer.total_points_earned == 8
+
+    # 6b. Trying to redeem 8 points (< min 10) must fail
+    with pytest.raises(ValueError):
+        await redeem_points_to_wallet(db_session, referrer.id)
+
+    # 6c. Add +4 signup/bonus points -> 12 points total, redeem 10 points -> +10,000đ wallet, 2 points left
+    await adjust_user_points(
+        db_session,
+        user_id=referrer.id,
+        delta=4,
+        tx_type="ref_signup",
+        description="Signup bonus",
+    )
+    ref_after, redeemed_pts, vnd_got = await redeem_points_to_wallet(
+        db_session, referrer.id, points_to_redeem=10
+    )
+    assert redeemed_pts == 10
+    assert vnd_got == 10000
+    assert ref_after.points == 2
+    assert ref_after.balance == 10000
+    assert len(await get_point_history(db_session, referrer.id)) == 3
+    with pytest.raises(InsufficientPointsError):
+        await adjust_user_points(
+            db_session, user_id=referrer.id, delta=-5, tx_type="redeem", description="Over-redeem"
+        )
 
     # 7. Reusing per_user_limit=1 coupon must fail
     with pytest.raises(CouponError):

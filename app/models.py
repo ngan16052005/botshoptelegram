@@ -33,6 +33,8 @@ class User(Base):
     total_deposited: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     total_spent: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     total_commission: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    points: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    total_points_earned: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
     referrer_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
     )
@@ -296,6 +298,23 @@ class TicketMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     ticket: Mapped[Ticket] = relationship(back_populates="messages")
+
+
+class PointTransaction(Base):
+    __tablename__ = "point_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    # "ref_signup" | "ref_order" | "redeem" | "admin_adjust"
+    tx_type: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
+    points: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    points_before: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    points_after: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reference_code: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    description: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True, nullable=False)
 
 
 class Setting(Base):

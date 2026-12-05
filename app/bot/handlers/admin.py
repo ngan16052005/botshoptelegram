@@ -1208,7 +1208,8 @@ async def _render_admin_settings(callback: CallbackQuery, session: AsyncSession)
         f"• Bank VietQR: <b>{esc(s['bank_id'])}</b> | STK: <code>{esc(s['bank_account_no'] or 'Chưa đặt')}</code>\n"
         f"• Chủ TK: <b>{esc(s['bank_account_name'] or 'Chưa đặt')}</b>\n"
         f"• Tiền tố nạp: <code>{esc(s['payment_prefix'])}</code> | Tối thiểu: <b>{fmt_vnd(int(s['min_deposit_amount'] or 0))}</b>\n"
-        f"• Hoa hồng CTV: <b>{esc(s['referral_percent'])}%</b>\n"
+        f"• Tích điểm CTV: <b>+{esc(s['referral_signup_points'])} điểm</b>/mời | <b>1 điểm</b>/{fmt_vnd(int(s['referral_order_vnd_per_point'] or 0))} đơn\n"
+        f"• Đổi điểm: <b>1 điểm = {fmt_vnd(int(s['point_to_vnd_rate'] or 0))}</b> (tối thiểu <b>{esc(s['min_redeem_points'])} điểm</b>)\n"
         f"• Kênh bắt buộc sub: <code>{esc(s['force_sub_channel'] or 'Tắt')}</code>\n"
         f"• Support: @{esc(s['support_username'] or 'Chưa đặt')}\n"
         f"• Bảo trì: <b>{'ĐANG BẬT' if s['maintenance_mode'] == '1' else 'Tắt'}</b>"
@@ -1253,7 +1254,15 @@ async def msg_admin_edit_setting(
     val = (message.text or "").strip()
     if val.upper() == "CLEAR":
         val = ""
-    if key in ("min_deposit_amount", "referral_percent") and val and not val.isdigit():
+    int_keys = (
+        "min_deposit_amount",
+        "referral_percent",
+        "referral_signup_points",
+        "referral_order_vnd_per_point",
+        "point_to_vnd_rate",
+        "min_redeem_points",
+    )
+    if key in int_keys and val and not val.isdigit():
         await message.answer("❌ Giá trị phải là số nguyên.")
         return
     await set_setting(session, key, val)

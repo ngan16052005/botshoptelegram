@@ -214,6 +214,50 @@ async def notify_referral_commission(
     )
 
 
+async def notify_referral_signup_points(
+    bot: Bot | None,
+    *,
+    referrer_tg_id: int,
+    points_earned: int,
+    total_points: int,
+    friend_name: str,
+    user_lang: str = "vi",
+) -> None:
+    await notify_user(
+        bot,
+        referrer_tg_id,
+        t(
+            "notif_ref_signup_points",
+            user_lang,
+            pts=f"{points_earned:,}",
+            total_pts=f"{total_points:,}",
+            friend=esc(friend_name),
+        ),
+    )
+
+
+async def notify_referral_order_points(
+    bot: Bot | None,
+    *,
+    referrer_tg_id: int,
+    points_earned: int,
+    total_points: int,
+    order_code: str,
+    user_lang: str = "vi",
+) -> None:
+    await notify_user(
+        bot,
+        referrer_tg_id,
+        t(
+            "notif_ref_order_points",
+            user_lang,
+            pts=f"{points_earned:,}",
+            total_pts=f"{total_points:,}",
+            code=esc(order_code),
+        ),
+    )
+
+
 async def notify_ticket_created(bot: Bot | None, ticket: Ticket) -> None:
     user = ticket.user
     user_label = f"{user.full_name} (@{user.username})" if user and user.username else f"U#{ticket.user_id}"

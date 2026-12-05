@@ -20,6 +20,10 @@ class WalletStates(StatesGroup):
     uploading_receipt = State()
 
 
+class AffiliateStates(StatesGroup):
+    entering_redeem_points = State()
+
+
 class TicketStates(StatesGroup):
     entering_subject = State()
     entering_message = State()

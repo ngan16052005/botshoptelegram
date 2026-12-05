@@ -114,10 +114,28 @@ async def init_db() -> None:
                 await conn.execute(
                     text("ALTER TABLE users ADD COLUMN language VARCHAR(8) NOT NULL DEFAULT 'vi'")
                 )
+            if "points" not in cols:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN points BIGINT NOT NULL DEFAULT 0")
+                )
+            if "total_points_earned" not in cols:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN total_points_earned BIGINT NOT NULL DEFAULT 0")
+                )
         elif engine.dialect.name == "postgresql":
             await conn.execute(
                 text(
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(8) NOT NULL DEFAULT 'vi'"
+                )
+            )
+            await conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS points BIGINT NOT NULL DEFAULT 0"
+                )
+            )
+            await conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS total_points_earned BIGINT NOT NULL DEFAULT 0"
                 )
             )
 

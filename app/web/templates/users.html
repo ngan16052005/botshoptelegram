@@ -13,7 +13,7 @@
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>ID / TG</th><th>Khách hàng</th><th>Số dư ví</th><th>Đã nạp / Đã chi</th><th>Trạng thái</th><th>Điều chỉnh số dư</th><th>Khóa</th></tr>
+        <tr><th>ID / TG</th><th>Khách hàng</th><th>Ví / Điểm thưởng</th><th>Thống kê</th><th>Trạng thái</th><th>Điều chỉnh Ví / Điểm</th><th>Khóa</th></tr>
       </thead>
       <tbody>
       {% for u in users %}
@@ -26,10 +26,13 @@
             <strong>{{ u.full_name }}</strong>
             {% if u.username %}<div style="font-size:12px;color:var(--accent)">@{{ u.username }}</div>{% endif %}
           </td>
-          <td><strong style="color:#86efac">{{ u.balance | vnd }}</strong></td>
+          <td>
+            <strong style="color:#86efac">{{ u.balance | vnd }}</strong>
+            <div style="font-size:12px;color:#fcd34d">🌟 {{ u.points }} điểm</div>
+          </td>
           <td>
             Nạp: {{ u.total_deposited | vnd }}<br>
-            Chi: {{ u.total_spent | vnd }} • CTV: {{ u.total_commission | vnd }}
+            Chi: {{ u.total_spent | vnd }} • Tích: {{ u.total_points_earned }}đ
           </td>
           <td>
             <span class="pill {% if u.is_banned %}pill-red{% else %}pill-green{% endif %}">
@@ -37,11 +40,17 @@
             </span>
           </td>
           <td>
-            <form method="post" action="/admin/users/{{ u.id }}/balance" class="inline-form">
+            <form method="post" action="/admin/users/{{ u.id }}/balance" class="inline-form" style="margin-bottom:6px;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="number" name="delta" required placeholder="+50000 / -20000" style="width:125px;">
-              <input name="reason" placeholder="Lý do..." style="width:130px;">
-              <button class="btn btn-primary btn-sm" type="submit">Lưu</button>
+              <input type="number" name="delta" required placeholder="+50000 VNĐ" style="width:115px;">
+              <input name="reason" placeholder="Lý do ví..." style="width:115px;">
+              <button class="btn btn-primary btn-sm" type="submit">Ví</button>
+            </form>
+            <form method="post" action="/admin/users/{{ u.id }}/points" class="inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="number" name="delta" required placeholder="+10 / -5 điểm" style="width:115px;">
+              <input name="reason" placeholder="Lý do điểm..." style="width:115px;">
+              <button class="btn btn-ghost btn-sm" type="submit">Điểm</button>
             </form>
           </td>
           <td>
