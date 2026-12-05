@@ -11,6 +11,7 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
 from app.bot.utils import fmt_vnd
+from app.i18n import btn_texts, t
 from app.models import Category, Coupon, Deposit, Order, Ticket
 from app.services.catalog_service import ProductWithStock
 
@@ -23,39 +24,60 @@ BTN_ORDERS = "📦 Đơn hàng"
 BTN_AFFILIATE = "🎁 Cộng tác viên"
 BTN_SUPPORT = "🎫 Hỗ trợ / Bảo hành"
 BTN_SEARCH = "🔎 Tìm sản phẩm"
+BTN_LANG = "🌐 Ngôn ngữ / EN"
 BTN_ADMIN = "⚙️ Quản trị Admin"
 
+BTNS_SHOP = btn_texts("btn_shop")
+BTNS_CART = btn_texts("btn_cart")
+BTNS_WALLET = btn_texts("btn_wallet")
+BTNS_ORDERS = btn_texts("btn_orders")
+BTNS_AFFILIATE = btn_texts("btn_affiliate")
+BTNS_SUPPORT = btn_texts("btn_support")
+BTNS_SEARCH = btn_texts("btn_search")
+BTNS_LANG = btn_texts("btn_lang")
+BTNS_ADMIN = btn_texts("btn_admin")
 
-def main_reply_keyboard(is_admin: bool = False) -> ReplyKeyboardMarkup:
+
+def main_reply_keyboard(is_admin: bool = False, lang: str = "vi") -> ReplyKeyboardMarkup:
     kb = ReplyKeyboardBuilder()
-    kb.row(KeyboardButton(text=BTN_SHOP), KeyboardButton(text=BTN_CART))
-    kb.row(KeyboardButton(text=BTN_WALLET), KeyboardButton(text=BTN_ORDERS))
-    kb.row(KeyboardButton(text=BTN_AFFILIATE), KeyboardButton(text=BTN_SUPPORT))
+    kb.row(KeyboardButton(text=t("btn_shop", lang)), KeyboardButton(text=t("btn_cart", lang)))
+    kb.row(KeyboardButton(text=t("btn_wallet", lang)), KeyboardButton(text=t("btn_orders", lang)))
+    kb.row(KeyboardButton(text=t("btn_affiliate", lang)), KeyboardButton(text=t("btn_support", lang)))
+    kb.row(KeyboardButton(text=t("btn_search", lang)), KeyboardButton(text=t("btn_lang", lang)))
     if is_admin:
-        kb.row(KeyboardButton(text=BTN_SEARCH), KeyboardButton(text=BTN_ADMIN))
-    else:
-        kb.row(KeyboardButton(text=BTN_SEARCH))
+        kb.row(KeyboardButton(text=t("btn_admin", lang)))
     return kb.as_markup(resize_keyboard=True)
 
 
-def force_sub_keyboard(channel: str) -> InlineKeyboardMarkup:
-    clean = channel.strip()
-    url = clean if clean.startswith("http") else f"https://t.me/{clean.lstrip('@')}"
+def language_picker_kb(current_lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="📢 Tham gia kênh ngay", url=url))
-    kb.row(InlineKeyboardButton(text="✅ Tôi đã tham gia — Kiểm tra lại", callback_data="check_sub"))
+    vi_mark = "✅ " if current_lang == "vi" else ""
+    en_mark = "✅ " if current_lang == "en" else ""
+    kb.row(
+        InlineKeyboardButton(text=f"{vi_mark}🇻🇳 Tiếng Việt", callback_data="lang:vi"),
+        InlineKeyboardButton(text=f"{en_mark}🇺🇸 English", callback_data="lang:en"),
+    )
     return kb.as_markup()
 
 
-def cancel_inline_kb(back_cb: str = "home") -> InlineKeyboardMarkup:
+def force_sub_keyboard(channel: str, lang: str = "vi") -> InlineKeyboardMarkup:
+    clean = channel.strip()
+    url = clean if clean.startswith("http") else f"https://t.me/{clean.lstrip('@')}"
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="❌ Hủy thao tác", callback_data=back_cb))
+    kb.row(InlineKeyboardButton(text=t("kb_join_channel", lang), url=url))
+    kb.row(InlineKeyboardButton(text=t("kb_check_joined", lang), callback_data="check_sub"))
+    return kb.as_markup()
+
+
+def cancel_inline_kb(back_cb: str = "home", lang: str = "vi") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=t("kb_cancel", lang), callback_data=back_cb))
     return kb.as_markup()
 
 
 # --- Shop & Product Keyboards ---
 
-def categories_kb(categories: list[tuple[Category, int]]) -> InlineKeyboardMarkup:
+def categories_kb(categories: list[tuple[Category, int]], lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for cat, count in categories:
         kb.row(
@@ -65,8 +87,8 @@ def categories_kb(categories: list[tuple[Category, int]]) -> InlineKeyboardMarku
             )
         )
     kb.row(
-        InlineKeyboardButton(text="🔎 Tìm kiếm", callback_data="shop:search"),
-        InlineKeyboardButton(text="🛒 Giỏ hàng", callback_data="cart:view"),
+        InlineKeyboardButton(text=t("kb_search", lang), callback_data="shop:search"),
+        InlineKeyboardButton(text=t("kb_cart", lang), callback_data="cart:view"),
     )
     return kb.as_markup()
 
@@ -76,6 +98,7 @@ def products_list_kb(
     category_id: int,
     page: int = 0,
     page_size: int = 8,
+    lang: str = "vi",
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     start = page * page_size
@@ -83,13 +106,17 @@ def products_list_kb(
 
     for pws in chunk:
         p = pws.product
-        stock_tag = f"Còn {pws.available_stock}" if pws.is_digital else "Dịch vụ"
+        stock_tag = (
+            t("stock_tag_count", lang, n=pws.available_stock)
+            if pws.is_digital
+            else t("stock_tag_service", lang)
+        )
         if pws.is_digital and pws.available_stock <= 0:
-            stock_tag = "Hết hàng"
+            stock_tag = t("stock_tag_empty", lang)
         icon = "⚡" if pws.is_digital else "🛠️"
         kb.row(
             InlineKeyboardButton(
-                text=f"{icon} {p.name} • {fmt_vnd(p.price)} [{stock_tag}]",
+                text=f"{icon} {p.name} • {fmt_vnd(p.price, lang)} [{stock_tag}]",
                 callback_data=f"prod:{p.id}",
             )
         )
@@ -97,88 +124,93 @@ def products_list_kb(
     nav_btns: list[InlineKeyboardButton] = []
     if page > 0:
         nav_btns.append(
-            InlineKeyboardButton(text="⬅️ Trang trước", callback_data=f"cat:{category_id}:{page - 1}")
+            InlineKeyboardButton(text=t("kb_prev_page", lang), callback_data=f"cat:{category_id}:{page - 1}")
         )
     if start + page_size < len(items):
         nav_btns.append(
-            InlineKeyboardButton(text="Trang sau ➡️", callback_data=f"cat:{category_id}:{page + 1}")
+            InlineKeyboardButton(text=t("kb_next_page", lang), callback_data=f"cat:{category_id}:{page + 1}")
         )
     if nav_btns:
         kb.row(*nav_btns)
 
     kb.row(
-        InlineKeyboardButton(text="⬅️ Danh mục", callback_data="shop:cats"),
-        InlineKeyboardButton(text="🛒 Giỏ hàng", callback_data="cart:view"),
+        InlineKeyboardButton(text=t("kb_cats", lang), callback_data="shop:cats"),
+        InlineKeyboardButton(text=t("kb_cart", lang), callback_data="cart:view"),
     )
     return kb.as_markup()
 
 
-def product_detail_kb(pws: ProductWithStock) -> InlineKeyboardMarkup:
+def product_detail_kb(pws: ProductWithStock, lang: str = "vi") -> InlineKeyboardMarkup:
     p = pws.product
     kb = InlineKeyboardBuilder()
     if pws.in_stock:
         kb.row(
-            InlineKeyboardButton(text="⚡ Mua ngay", callback_data=f"buy:{p.id}"),
-            InlineKeyboardButton(text="🛒 Thêm vào giỏ", callback_data=f"cart:add:{p.id}"),
+            InlineKeyboardButton(text=t("kb_buy_now", lang), callback_data=f"buy:{p.id}"),
+            InlineKeyboardButton(text=t("kb_add_cart", lang), callback_data=f"cart:add:{p.id}"),
         )
     else:
-        kb.row(InlineKeyboardButton(text="🚫 Tạm hết hàng", callback_data="noop"))
+        kb.row(InlineKeyboardButton(text=t("kb_out_of_stock", lang), callback_data="noop"))
 
     kb.row(
-        InlineKeyboardButton(text="⬅️ Quay lại", callback_data=f"cat:{p.category_id}:0"),
-        InlineKeyboardButton(text="🛍️ Danh mục", callback_data="shop:cats"),
+        InlineKeyboardButton(text=t("kb_back", lang), callback_data=f"cat:{p.category_id}:0"),
+        InlineKeyboardButton(text=t("kb_shop_cats", lang), callback_data="shop:cats"),
     )
     return kb.as_markup()
 
 
-def quick_buy_qty_kb(product_id: int, max_allowed: int) -> InlineKeyboardMarkup:
+def quick_buy_qty_kb(product_id: int, max_allowed: int, lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     presets = [q for q in (1, 2, 3, 5, 10, 20) if q <= max_allowed]
     if not presets:
         presets = [1]
+    prefix = "Qty:" if lang == "en" else "SL:"
     row_btns = [
-        InlineKeyboardButton(text=f"SL: {q}", callback_data=f"buyqty:{product_id}:{q}")
+        InlineKeyboardButton(text=f"{prefix} {q}", callback_data=f"buyqty:{product_id}:{q}")
         for q in presets[:3]
     ]
     kb.row(*row_btns)
     if len(presets) > 3:
         kb.row(
             *[
-                InlineKeyboardButton(text=f"SL: {q}", callback_data=f"buyqty:{product_id}:{q}")
+                InlineKeyboardButton(text=f"{prefix} {q}", callback_data=f"buyqty:{product_id}:{q}")
                 for q in presets[3:]
             ]
         )
     kb.row(
         InlineKeyboardButton(
-            text="✏️ Nhập số lượng khác", callback_data=f"buyqty_custom:{product_id}"
+            text=t("kb_custom_qty", lang), callback_data=f"buyqty_custom:{product_id}"
         )
     )
-    kb.row(InlineKeyboardButton(text="⬅️ Quay lại sản phẩm", callback_data=f"prod:{product_id}"))
+    kb.row(InlineKeyboardButton(text=t("kb_back_prod", lang), callback_data=f"prod:{product_id}"))
     return kb.as_markup()
 
 
-def quick_buy_confirm_kb(product_id: int, qty: int, has_coupon: bool = False) -> InlineKeyboardMarkup:
+def quick_buy_confirm_kb(
+    product_id: int, qty: int, has_coupon: bool = False, lang: str = "vi"
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         InlineKeyboardButton(
-            text="✅ Xác nhận thanh toán bằng Ví",
+            text=t("kb_confirm_pay", lang),
             callback_data=f"buyconfirm:{product_id}:{qty}",
         )
     )
     kb.row(
         InlineKeyboardButton(
-            text="🎟️ Đổi mã giảm giá" if has_coupon else "🎟️ Nhập mã giảm giá",
+            text=t("kb_change_coupon", lang) if has_coupon else t("kb_enter_coupon", lang),
             callback_data=f"buycoupon:{product_id}:{qty}",
         ),
-        InlineKeyboardButton(text="💰 Nạp thêm ví", callback_data="wallet:deposit"),
+        InlineKeyboardButton(text=t("kb_topup_more", lang), callback_data="wallet:deposit"),
     )
-    kb.row(InlineKeyboardButton(text="❌ Hủy", callback_data=f"prod:{product_id}"))
+    kb.row(InlineKeyboardButton(text=t("kb_cancel", lang), callback_data=f"prod:{product_id}"))
     return kb.as_markup()
 
 
 # --- Cart Keyboards ---
 
-def cart_kb(product_rows: list[tuple[int, str, int]], has_coupon: bool = False) -> InlineKeyboardMarkup:
+def cart_kb(
+    product_rows: list[tuple[int, str, int]], has_coupon: bool = False, lang: str = "vi"
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for pid, pname, qty in product_rows:
         short = pname[:22] + ("…" if len(pname) > 22 else "")
@@ -190,104 +222,106 @@ def cart_kb(product_rows: list[tuple[int, str, int]], has_coupon: bool = False) 
         )
     if product_rows:
         kb.row(
-            InlineKeyboardButton(text="✅ Thanh toán giỏ hàng", callback_data="cart:checkout"),
+            InlineKeyboardButton(text=t("kb_checkout_cart", lang), callback_data="cart:checkout"),
         )
         kb.row(
             InlineKeyboardButton(
-                text="🎟️ Đổi mã giảm giá" if has_coupon else "🎟️ Mã giảm giá",
+                text=t("kb_change_coupon", lang) if has_coupon else t("kb_enter_coupon", lang),
                 callback_data="cart:coupon",
             ),
-            InlineKeyboardButton(text="🧹 Xóa sạch giỏ", callback_data="cart:clear"),
+            InlineKeyboardButton(text=t("kb_clear_cart", lang), callback_data="cart:clear"),
         )
-    kb.row(InlineKeyboardButton(text="🛍️ Tiếp tục mua sắm", callback_data="shop:cats"))
+    kb.row(InlineKeyboardButton(text=t("kb_continue_shop", lang), callback_data="shop:cats"))
     return kb.as_markup()
 
 
 # --- Wallet & Deposit Keyboards ---
 
-def wallet_menu_kb() -> InlineKeyboardMarkup:
+def wallet_menu_kb(lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="💳 Nạp tiền VietQR (Tự động)", callback_data="wallet:deposit"))
+    kb.row(InlineKeyboardButton(text=t("kb_deposit_vietqr", lang), callback_data="wallet:deposit"))
     kb.row(
-        InlineKeyboardButton(text="📜 Lịch sử biến động", callback_data="wallet:history"),
-        InlineKeyboardButton(text="🧾 Lệnh nạp gần đây", callback_data="wallet:deposits"),
+        InlineKeyboardButton(text=t("kb_wallet_history", lang), callback_data="wallet:history"),
+        InlineKeyboardButton(text=t("kb_wallet_deposits", lang), callback_data="wallet:deposits"),
     )
     return kb.as_markup()
 
 
-def deposit_amount_kb() -> InlineKeyboardMarkup:
+def deposit_amount_kb(lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
-        InlineKeyboardButton(text="20.000đ", callback_data="depamt:20000"),
-        InlineKeyboardButton(text="50.000đ", callback_data="depamt:50000"),
-        InlineKeyboardButton(text="100.000đ", callback_data="depamt:100000"),
+        InlineKeyboardButton(text=fmt_vnd(20000, lang), callback_data="depamt:20000"),
+        InlineKeyboardButton(text=fmt_vnd(50000, lang), callback_data="depamt:50000"),
+        InlineKeyboardButton(text=fmt_vnd(100000, lang), callback_data="depamt:100000"),
     )
     kb.row(
-        InlineKeyboardButton(text="200.000đ", callback_data="depamt:200000"),
-        InlineKeyboardButton(text="500.000đ", callback_data="depamt:500000"),
-        InlineKeyboardButton(text="1.000.000đ", callback_data="depamt:1000000"),
+        InlineKeyboardButton(text=fmt_vnd(200000, lang), callback_data="depamt:200000"),
+        InlineKeyboardButton(text=fmt_vnd(500000, lang), callback_data="depamt:500000"),
+        InlineKeyboardButton(text=fmt_vnd(1000000, lang), callback_data="depamt:1000000"),
     )
-    kb.row(InlineKeyboardButton(text="✏️ Nhập số tiền khác", callback_data="depamt:custom"))
-    kb.row(InlineKeyboardButton(text="⬅️ Quay lại ví", callback_data="wallet:menu"))
+    kb.row(InlineKeyboardButton(text=t("kb_custom_amount", lang), callback_data="depamt:custom"))
+    kb.row(InlineKeyboardButton(text=t("kb_back_wallet", lang), callback_data="wallet:menu"))
     return kb.as_markup()
 
 
-def deposit_invoice_kb(deposit_id: int) -> InlineKeyboardMarkup:
+def deposit_invoice_kb(deposit_id: int, lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
         InlineKeyboardButton(
-            text="📸 Đã CK — Gửi ảnh bill (Duyệt tay)",
+            text=t("kb_send_receipt", lang),
             callback_data=f"depreceipt:{deposit_id}",
         )
     )
     kb.row(
         InlineKeyboardButton(
-            text="🔄 Kiểm tra trạng thái nạp",
+            text=t("kb_check_deposit", lang),
             callback_data=f"depcheck:{deposit_id}",
         )
     )
-    kb.row(InlineKeyboardButton(text="⬅️ Về ví", callback_data="wallet:menu"))
+    kb.row(InlineKeyboardButton(text=t("kb_back_wallet", lang), callback_data="wallet:menu"))
     return kb.as_markup()
 
 
 # --- Orders & Tickets ---
 
-def orders_list_kb(orders: list[Order]) -> InlineKeyboardMarkup:
+def orders_list_kb(orders: list[Order], lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for o in orders:
         icon = "✅" if o.status == "completed" else ("⏳" if o.status in ("pending", "processing") else "↩️")
         kb.row(
             InlineKeyboardButton(
-                text=f"{icon} {o.order_code} • {fmt_vnd(o.total_amount)}",
+                text=f"{icon} {o.order_code} • {fmt_vnd(o.total_amount, lang)}",
                 callback_data=f"ord:{o.id}",
             )
         )
-    kb.row(InlineKeyboardButton(text="🛍️ Mua thêm", callback_data="shop:cats"))
+    kb.row(InlineKeyboardButton(text=t("kb_buy_more", lang), callback_data="shop:cats"))
     return kb.as_markup()
 
 
-def order_detail_kb(order: Order, has_digital_payload: bool) -> InlineKeyboardMarkup:
+def order_detail_kb(order: Order, has_digital_payload: bool, lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if has_digital_payload:
         kb.row(
             InlineKeyboardButton(
-                text="📥 Tải file .txt hàng đã mua",
+                text=t("kb_download_txt", lang),
                 callback_data=f"ordtxt:{order.id}",
             )
         )
     kb.row(
         InlineKeyboardButton(
-            text="🎫 Mở ticket bảo hành đơn này",
+            text=t("kb_open_warranty", lang),
             callback_data=f"tknew:{order.id}",
         )
     )
-    kb.row(InlineKeyboardButton(text="⬅️ Danh sách đơn", callback_data="orders:list"))
+    kb.row(InlineKeyboardButton(text=t("kb_orders_list", lang), callback_data="orders:list"))
     return kb.as_markup()
 
 
-def tickets_menu_kb(tickets: list[Ticket], support_username: str = "") -> InlineKeyboardMarkup:
+def tickets_menu_kb(
+    tickets: list[Ticket], support_username: str = "", lang: str = "vi"
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="➕ Tạo ticket hỗ trợ / bảo hành mới", callback_data="tknew:0"))
+    kb.row(InlineKeyboardButton(text=t("kb_new_ticket", lang), callback_data="tknew:0"))
     for tk in tickets[:8]:
         icon = "🟡" if tk.status == "open" else ("🔵" if tk.status == "answered" else "⚫")
         kb.row(
@@ -300,22 +334,24 @@ def tickets_menu_kb(tickets: list[Ticket], support_username: str = "") -> Inline
     if clean_sup:
         kb.row(
             InlineKeyboardButton(
-                text=f"💬 Nhắn trực tiếp @{clean_sup}",
+                text=t("kb_direct_support", lang, username=clean_sup),
                 url=f"https://t.me/{clean_sup}",
             )
         )
     return kb.as_markup()
 
 
-def ticket_detail_kb(ticket: Ticket, is_admin_view: bool = False) -> InlineKeyboardMarkup:
+def ticket_detail_kb(
+    ticket: Ticket, is_admin_view: bool = False, lang: str = "vi"
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if ticket.status != "closed":
         cb = f"adm:tkreply:{ticket.id}" if is_admin_view else f"tkreply:{ticket.id}"
-        kb.row(InlineKeyboardButton(text="💬 Phản hồi ticket", callback_data=cb))
+        kb.row(InlineKeyboardButton(text=t("kb_reply_ticket", lang), callback_data=cb))
         if is_admin_view:
-            kb.row(InlineKeyboardButton(text="🔒 Đóng ticket", callback_data=f"adm:tkclose:{ticket.id}"))
+            kb.row(InlineKeyboardButton(text=t("kb_close_ticket", lang), callback_data=f"adm:tkclose:{ticket.id}"))
     back = "adm:tickets" if is_admin_view else "tickets:list"
-    kb.row(InlineKeyboardButton(text="⬅️ Quay lại", callback_data=back))
+    kb.row(InlineKeyboardButton(text=t("kb_back", lang), callback_data=back))
     return kb.as_markup()
 
 

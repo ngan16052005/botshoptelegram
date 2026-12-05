@@ -7,12 +7,15 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardMarkup, Message
 
 from app.config import get_settings
+from app.i18n import t
 
 VN_TZ = timezone(timedelta(hours=7))
 
 
-def fmt_vnd(amount: int | float | None) -> str:
+def fmt_vnd(amount: int | float | None, lang: str = "vi") -> str:
     val = int(amount or 0)
+    if lang == "en":
+        return f"{val:,} VND"
     return f"{val:,}đ".replace(",", ".")
 
 
@@ -34,26 +37,16 @@ def is_admin_tg(tg_id: int | None) -> bool:
     return int(tg_id) in get_settings().admin_id_list
 
 
-def status_badge(status: str) -> str:
-    mapping = {
-        "completed": "✅ Hoàn thành",
-        "pending": "⏳ Chờ xử lý",
-        "processing": "⚙️ Đang xử lý",
-        "refunded": "↩️ Đã hoàn tiền",
-        "cancelled": "❌ Đã hủy",
-        "approved": "✅ Đã duyệt",
-        "rejected": "❌ Từ chối",
-        "open": "🟡 Đang mở",
-        "answered": "🔵 Admin đã trả lời",
-        "closed": "⚫ Đã đóng",
-    }
-    return mapping.get(status, status)
+def status_badge(status: str, lang: str = "vi") -> str:
+    key = f"st_{status}"
+    res = t(key, lang)
+    return status if res == key else res
 
 
-def product_type_label(product_type: str) -> str:
+def product_type_label(product_type: str, lang: str = "vi") -> str:
     if product_type == "digital_auto":
-        return "⚡ Giao tự động"
-    return "🛠️ Dịch vụ / Thủ công"
+        return t("ptype_digital", lang)
+    return t("ptype_manual", lang)
 
 
 async def safe_edit_or_send(

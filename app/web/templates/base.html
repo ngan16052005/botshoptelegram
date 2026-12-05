@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="{{ web_lang or 'vi' }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,21 +17,25 @@
       </div>
     </div>
 
-    <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="/admin">📊 Tổng quan</a>
-    <a class="nav-link {% if active_nav == 'products' %}active{% endif %}" href="/admin/products">📦 Sản phẩm & Danh mục</a>
-    <a class="nav-link {% if active_nav == 'stock' %}active{% endif %}" href="/admin/stock">🔑 Kho hàng số</a>
-    <a class="nav-link {% if active_nav == 'orders' %}active{% endif %}" href="/admin/orders">🧾 Đơn hàng</a>
-    <a class="nav-link {% if active_nav == 'deposits' %}active{% endif %}" href="/admin/deposits">💳 Nạp tiền & Sổ cái</a>
-    <a class="nav-link {% if active_nav == 'users' %}active{% endif %}" href="/admin/users">👥 Khách hàng</a>
-    <a class="nav-link {% if active_nav == 'coupons' %}active{% endif %}" href="/admin/coupons">🎟️ Mã giảm giá</a>
-    <a class="nav-link {% if active_nav == 'tickets' %}active{% endif %}" href="/admin/tickets">🎫 Hỗ trợ & Bảo hành</a>
-    <a class="nav-link {% if active_nav == 'settings' %}active{% endif %}" href="/admin/settings">⚙️ Cài đặt & Broadcast</a>
+    <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="/admin">{{ tr('web_nav_dashboard') }}</a>
+    <a class="nav-link {% if active_nav == 'products' %}active{% endif %}" href="/admin/products">{{ tr('web_nav_products') }}</a>
+    <a class="nav-link {% if active_nav == 'stock' %}active{% endif %}" href="/admin/stock">{{ tr('web_nav_stock') }}</a>
+    <a class="nav-link {% if active_nav == 'orders' %}active{% endif %}" href="/admin/orders">{{ tr('web_nav_orders') }}</a>
+    <a class="nav-link {% if active_nav == 'deposits' %}active{% endif %}" href="/admin/deposits">{{ tr('web_nav_deposits') }}</a>
+    <a class="nav-link {% if active_nav == 'users' %}active{% endif %}" href="/admin/users">{{ tr('web_nav_users') }}</a>
+    <a class="nav-link {% if active_nav == 'coupons' %}active{% endif %}" href="/admin/coupons">{{ tr('web_nav_coupons') }}</a>
+    <a class="nav-link {% if active_nav == 'tickets' %}active{% endif %}" href="/admin/tickets">{{ tr('web_nav_tickets') }}</a>
+    <a class="nav-link {% if active_nav == 'settings' %}active{% endif %}" href="/admin/settings">{{ tr('web_nav_settings') }}</a>
 
     <div class="sidebar-footer">
-      <div style="font-size:12px;color:var(--text-muted);padding:0 8px;">Đăng nhập: <strong style="color:#fff">{{ admin_user }}</strong></div>
+      <div style="display:flex;gap:6px;">
+        <a class="btn {% if web_lang != 'en' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" style="flex:1" href="/admin/lang/vi">🇻🇳 VI</a>
+        <a class="btn {% if web_lang == 'en' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" style="flex:1" href="/admin/lang/en">🇺🇸 EN</a>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted);padding:0 8px;">{{ tr('web_signed_in') }} <strong style="color:#fff">{{ admin_user }}</strong></div>
       <form method="post" action="/admin/logout">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-ghost" style="width:100%" type="submit">🚪 Đăng xuất</button>
+        <button class="btn btn-ghost" style="width:100%" type="submit">{{ tr('web_logout') }}</button>
       </form>
     </div>
   </aside>

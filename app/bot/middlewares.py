@@ -12,6 +12,7 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 from app.bot.keyboards import force_sub_keyboard
 from app.bot.utils import is_admin_tg
 from app.database import get_session_factory
+from app.i18n import normalize_lang, t
 from app.services.settings_service import get_all_settings
 from app.services.user_service import get_or_create_user
 
@@ -43,10 +44,11 @@ class RateLimitMiddleware(BaseMiddleware):
             q.popleft()
 
         if len(q) >= self.max_events:
+            lang = normalize_lang(getattr(tg_user, "language_code", None))
             if isinstance(event, CallbackQuery):
-                await event.answer("⏳ Bạn thao tác quá nhanh, chờ vài giây nhé!", show_alert=False)
+                await event.answer(t("rate_limit", lang), show_alert=False)
             elif isinstance(event, Message):
-                await event.answer("⏳ Bạn thao tác quá nhanh, vui lòng chậm lại vài giây.")
+                await event.answer(t("rate_limit", lang))
             return None
 
         q.append(now)
@@ -84,9 +86,12 @@ class DbAndAccessMiddleware(BaseMiddleware):
                     username=tg_user.username,
                     full_name=tg_user.full_name or "",
                     referrer_tg_id=ref_tg_id,
+                    language_code=getattr(tg_user, "language_code", None),
                 )
                 await session.commit()
                 data["db_user"] = db_user
+                lang = normalize_lang(getattr(db_user, "language", "vi"))
+                data["lang"] = lang
 
                 admin_flag = is_admin_tg(tg_user.id)
                 data["is_admin"] = admin_flag
@@ -94,8 +99,8 @@ class DbAndAccessMiddleware(BaseMiddleware):
                 if not admin_flag:
                     # 1. Ban enforcement
                     if db_user.is_banned:
-                        reason = db_user.ban_reason or "Vi phạm quy định cửa hàng"
-                        msg_text = f"🚫 Tài khoản của bạn đã bị khóa.\nLý do: {reason}"
+                        reason = db_user.ban_reason or t("ban_default_reason", lang)
+                        msg_text = t("banned_msg", lang, reason=reason)
                         if isinstance(event, CallbackQuery):
                             await event.answer(msg_text, show_alert=True)
                         elif isinstance(event, Message):
@@ -104,31 +109,26 @@ class DbAndAccessMiddleware(BaseMiddleware):
 
                     # 2. Maintenance mode
                     if settings_map.get("maintenance_mode", "0") == "1":
-                        maint_text = (
-                            "🔧 <b>Hệ thống đang bảo trì nâng cấp.</b>\n"
-                            "Vui lòng quay lại sau ít phút!"
-                        )
                         if isinstance(event, CallbackQuery):
-                            await event.answer("Hệ thống đang bảo trì!", show_alert=True)
+                            await event.answer(t("maintenance_alert", lang), show_alert=True)
                         elif isinstance(event, Message):
-                            await event.answer(maint_text)
+                            await event.answer(t("maintenance_msg", lang))
                         return None
 
                     # 3. Optional Force-Subscribe channel check
                     channel = (settings_map.get("force_sub_channel") or "").strip()
-                    skip_sub = isinstance(event, CallbackQuery) and event.data == "check_sub"
+                    skip_sub = isinstance(event, CallbackQuery) and (
+                        event.data == "check_sub" or (event.data or "").startswith("lang:")
+                    )
                     if channel and not skip_sub:
                         bot: Bot | None = data.get("bot")
                         if bot is not None and not await self._check_channel_membership(
                             bot, channel, tg_user.id
                         ):
-                            prompt = (
-                                "📢 <b>Vui lòng tham gia kênh thông báo của Shop để tiếp tục mua hàng!</b>\n"
-                                "Tham gia xong bấm nút bên dưới để xác nhận."
-                            )
-                            kb = force_sub_keyboard(channel)
+                            prompt = t("force_sub_prompt", lang)
+                            kb = force_sub_keyboard(channel, lang=lang)
                             if isinstance(event, CallbackQuery):
-                                await event.answer("Bạn chưa tham gia kênh thông báo!", show_alert=True)
+                                await event.answer(t("force_sub_alert", lang), show_alert=True)
                                 if event.message:
                                     await event.message.answer(prompt, reply_markup=kb)
                             elif isinstance(event, Message):

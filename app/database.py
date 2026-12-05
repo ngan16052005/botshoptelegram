@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -104,6 +104,22 @@ async def init_db() -> None:
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Zero-downtime idempotent schema upgrade for existing databases
+        if engine.dialect.name == "sqlite":
+            cols = {
+                row[1]
+                for row in (await conn.execute(text("PRAGMA table_info(users)"))).fetchall()
+            }
+            if "language" not in cols:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN language VARCHAR(8) NOT NULL DEFAULT 'vi'")
+                )
+        elif engine.dialect.name == "postgresql":
+            await conn.execute(
+                text(
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(8) NOT NULL DEFAULT 'vi'"
+                )
+            )
 
 
 async def dispose_db() -> None:

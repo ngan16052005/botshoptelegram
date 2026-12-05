@@ -30,9 +30,10 @@ from app.bot.notifications import (
     notify_ticket_reply_to_user,
     notify_user,
 )
-from app.bot.utils import fmt_dt, fmt_vnd, status_badge
+from app.bot.utils import esc, fmt_dt, fmt_vnd, status_badge
 from app.config import get_settings
 from app.database import get_db_session
+from app.i18n import normalize_lang, t
 from app.models import WalletTransaction
 from app.services.broadcast_service import send_broadcast
 from app.services.catalog_service import (
@@ -97,6 +98,13 @@ templates.env.filters["badge"] = status_badge
 router = APIRouter()
 
 
+LANG_COOKIE_NAME = "botshop_admin_lang"
+
+
+def _get_web_lang(request: Request) -> str:
+    return normalize_lang(request.cookies.get(LANG_COOKIE_NAME), default="vi")
+
+
 def _redirect_msg(url: str, msg: str, kind: str = "ok") -> RedirectResponse:
     sep = "&" if "?" in url else "?"
     return RedirectResponse(
@@ -115,16 +123,41 @@ def _ctx(
     shop_name: str,
     **extra: Any,
 ) -> dict[str, Any]:
+    wlang = _get_web_lang(request)
     return {
         "request": request,
         "admin_user": sess["u"],
         "csrf_token": sess["csrf"],
         "active_nav": active,
         "shop_name": shop_name,
+        "web_lang": wlang,
+        "tr": lambda key, **kw: t(key, wlang, **kw),
         "flash": request.query_params.get("flash", ""),
         "flash_kind": request.query_params.get("kind", "ok"),
         **extra,
     }
+
+
+@router.get("/admin/lang/{lang_code}", include_in_schema=False)
+async def web_set_lang(lang_code: str, request: Request) -> RedirectResponse:
+    chosen = normalize_lang(lang_code, default="vi")
+    referer = request.headers.get("referer", "")
+    target = "/admin"
+    if referer and "/admin" in referer:
+        # Keep safe relative path under /admin
+        idx = referer.find("/admin")
+        cand = referer[idx:]
+        if cand.startswith("/admin") and not cand.startswith("/admin/lang/"):
+            target = cand
+    resp = RedirectResponse(url=target, status_code=302)
+    resp.set_cookie(
+        key=LANG_COOKIE_NAME,
+        value=chosen,
+        max_age=60 * 60 * 24 * 365,
+        samesite="lax",
+        path="/",
+    )
+    return resp
 
 
 @router.get("/", include_in_schema=False)
@@ -138,10 +171,15 @@ async def root_redirect() -> RedirectResponse:
 async def login_page(request: Request) -> HTMLResponse:
     if _require_admin(request):
         return RedirectResponse(url="/admin", status_code=302)  # type: ignore[return-value]
+    wlang = _get_web_lang(request)
     return templates.TemplateResponse(
         request,
         "login.html",
-        {"error": request.query_params.get("error", "")},
+        {
+            "error": request.query_params.get("error", ""),
+            "web_lang": wlang,
+            "tr": lambda key, **kw: t(key, wlang, **kw),
+        },
     )
 
 
@@ -541,7 +579,7 @@ async def web_order_processing(
             await notify_user(
                 bot,
                 order.user.tg_id,
-                f"⚙️ Đơn hàng <code>{order.order_code}</code> của bạn đang được Admin xử lý!",
+                t("notif_order_processing", order.user.language, code=esc(order.order_code)),
             )
         return _redirect_msg("/admin/orders", f"Đã nhận xử lý đơn {order.order_code}")
     except OrderError as exc:
@@ -569,6 +607,7 @@ async def web_order_fulfill(
                 user_tg_id=order.user.tg_id,
                 order_code=order.order_code,
                 delivery_note=delivery_note,
+                user_lang=order.user.language,
             )
         return _redirect_msg("/admin/orders", f"Đã bàn giao đơn {order.order_code} tới Telegram khách!")
     except OrderError as exc:
@@ -597,6 +636,7 @@ async def web_order_refund(
             amount=order.total_amount,
             reason=reason,
             new_balance=user.balance,
+            user_lang=user.language,
         )
         return _redirect_msg("/admin/orders", f"Đã hoàn tiền đơn {order.order_code} về ví khách")
     except OrderError as exc:
@@ -669,6 +709,7 @@ async def web_approve_deposit(
             credited_amount=dep.actual_amount or dep.amount,
             new_balance=user.balance,
             method="manual",
+            user_lang=user.language,
         )
         return _redirect_msg("/admin/deposits", f"Đã duyệt {dep.deposit_code} (+{fmt_vnd(dep.actual_amount or dep.amount)})")
     except ValueError as exc:
@@ -692,7 +733,11 @@ async def web_reject_deposit(
         if changed:
             bot = getattr(request.app.state, "bot", None)
             await notify_deposit_rejected(
-                bot, user_tg_id=user.tg_id, deposit_code=dep.deposit_code, reason=reason
+                bot,
+                user_tg_id=user.tg_id,
+                deposit_code=dep.deposit_code,
+                reason=reason,
+                user_lang=user.language,
             )
         return _redirect_msg("/admin/deposits", f"Đã từ chối lệnh {dep.deposit_code}")
     except ValueError as exc:
@@ -756,7 +801,14 @@ async def web_adjust_user_balance(
         await notify_user(
             bot,
             user.tg_id,
-            f"💰 <b>ADMIN ĐIỀU CHỈNH SỐ DƯ</b>\n• Số tiền: <b>{sign}{fmt_vnd(delta)}</b>\n• Lý do: {reason}\n• Ví mới: <b>{fmt_vnd(user.balance)}</b>",
+            t(
+                "notif_admin_bal",
+                user.language,
+                sign=sign,
+                amt=fmt_vnd(delta, user.language),
+                reason=esc(reason),
+                balance=fmt_vnd(user.balance, user.language),
+            ),
         )
         return _redirect_msg("/admin/users", f"Đã cập nhật số dư user #{uid} ({sign}{fmt_vnd(delta)})")
     except ValueError as exc:
@@ -920,6 +972,7 @@ async def web_reply_ticket(
             ticket_id=tk.id,
             ticket_code=tk.ticket_code,
             reply_text=message,
+            user_lang=tk.user.language,
         )
     return _redirect_msg("/admin/tickets", f"Đã gửi phản hồi cho ticket {tk.ticket_code}")
 

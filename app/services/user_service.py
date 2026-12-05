@@ -3,6 +3,7 @@ from __future__ import annotations
 from sqlalchemy import desc, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.i18n import normalize_lang
 from app.models import User, WalletTransaction, utcnow
 
 
@@ -19,6 +20,7 @@ async def get_or_create_user(
     username: str | None = None,
     full_name: str = "",
     referrer_tg_id: int | None = None,
+    language_code: str | None = None,
 ) -> tuple[User, bool]:
     stmt = select(User).where(User.tg_id == tg_id)
     user = (await session.execute(stmt)).scalar_one_or_none()
@@ -50,12 +52,22 @@ async def get_or_create_user(
         username=username.lstrip("@") if username else None,
         full_name=(full_name or f"User {tg_id}")[:160],
         referrer_id=referrer_db_id,
+        language=normalize_lang(language_code, default="vi"),
         created_at=now,
         last_active_at=now,
     )
     session.add(user)
     await session.flush()
     return user, True
+
+
+async def set_user_language(session: AsyncSession, user_id: int, lang: str) -> User:
+    user = await session.get(User, user_id)
+    if user is None:
+        raise ValueError("User not found")
+    user.language = normalize_lang(lang, default="vi")
+    await session.flush()
+    return user
 
 
 async def get_user_by_id(session: AsyncSession, user_id: int) -> User | None:

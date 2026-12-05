@@ -74,6 +74,7 @@ async def _handle_parsed_transfers(
                     "credited_amount": res.credited_amount,
                     "new_balance": res.user.balance,
                     "method": provider,
+                    "user_lang": res.user.language,
                 }
             )
         else:

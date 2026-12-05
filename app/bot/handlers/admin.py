@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.handlers.tickets import format_ticket_thread
 from app.bot.keyboards import (
-    BTN_ADMIN,
+    BTNS_ADMIN,
     admin_coupons_kb,
     admin_deposit_action_kb,
     admin_deposits_list_kb,
@@ -133,7 +133,7 @@ async def _show_admin_home(target: Message | CallbackQuery, session: AsyncSessio
 
 
 @router.message(Command("admin"))
-@router.message(F.text == BTN_ADMIN)
+@router.message(F.text.in_(BTNS_ADMIN))
 async def cmd_admin(message: Message, state: FSMContext, session: AsyncSession) -> None:
     await state.clear()
     await _show_admin_home(message, session)
@@ -295,10 +295,11 @@ async def cb_admin_order_proc(callback: CallbackQuery, session: AsyncSession) ->
         await callback.answer("⚙️ Đã chuyển trạng thái Đang xử lý!")
         if callback.bot and order.user:
             from app.bot.notifications import notify_user
+            from app.i18n import t
             await notify_user(
                 callback.bot,
                 order.user.tg_id,
-                f"⚙️ Đơn hàng <code>{esc(order.order_code)}</code> của bạn đã được Admin tiếp nhận và đang xử lý!",
+                t("notif_order_processing", order.user.language, code=esc(order.order_code)),
             )
         await safe_edit_or_send(
             callback,
@@ -342,6 +343,7 @@ async def msg_admin_order_done_exec(
                 user_tg_id=order.user.tg_id,
                 order_code=order.order_code,
                 delivery_note=note,
+                user_lang=order.user.language,
             )
         await message.answer(f"✅ Đã hoàn thành đơn <code>{esc(order.order_code)}</code> và gửi kết quả cho khách!")
     except OrderError as exc:
@@ -379,6 +381,7 @@ async def msg_admin_order_refund_exec(
             amount=order.total_amount,
             reason=reason,
             new_balance=user.balance,
+            user_lang=user.language,
         )
         await message.answer(
             f"↩️ Đã hoàn <b>{fmt_vnd(order.total_amount)}</b> cho đơn <code>{esc(order.order_code)}</code>!"
@@ -461,6 +464,7 @@ async def cb_admin_dep_approve(callback: CallbackQuery, session: AsyncSession) -
         credited_amount=dep.actual_amount or dep.amount,
         new_balance=user.balance,
         method="manual",
+        user_lang=user.language,
     )
     if callback.message:
         await callback.message.answer(
@@ -487,6 +491,7 @@ async def cb_admin_dep_reject(callback: CallbackQuery, session: AsyncSession) ->
         user_tg_id=user.tg_id,
         deposit_code=dep.deposit_code,
         reason=dep.note or "Bị từ chối bởi Admin",
+        user_lang=user.language,
     )
     if callback.message:
         await callback.message.answer(f"❌ Đã từ chối lệnh <code>{esc(dep.deposit_code)}</code>.")
@@ -955,10 +960,18 @@ async def msg_admin_user_bal_exec(
     await state.clear()
     sign = "+" if delta > 0 else ""
     from app.bot.notifications import notify_user
+    from app.i18n import t
     await notify_user(
         message.bot,
         user.tg_id,
-        f"💰 <b>BIẾN ĐỘNG SỐ DƯ TỪ ADMIN</b>\n• Số tiền: <b>{sign}{fmt_vnd(delta)}</b>\n• Lý do: {esc(reason)}\n• Số dư mới: <b>{fmt_vnd(user.balance)}</b>",
+        t(
+            "notif_admin_bal",
+            user.language,
+            sign=sign,
+            amt=fmt_vnd(delta, user.language),
+            reason=esc(reason),
+            balance=fmt_vnd(user.balance, user.language),
+        ),
     )
     await message.answer(
         f"✅ Đã cập nhật ví user #{user.id}: <b>{sign}{fmt_vnd(delta)}</b> → Số dư mới: <b>{fmt_vnd(user.balance)}</b>."
@@ -1128,6 +1141,7 @@ async def msg_admin_tkreply_send(
             ticket_id=tk.id,
             ticket_code=tk.ticket_code,
             reply_text=body,
+            user_lang=tk.user.language,
         )
     await message.answer(f"✅ Đã phản hồi ticket <code>{esc(tk.ticket_code)}</code>!")
 

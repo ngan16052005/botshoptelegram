@@ -8,6 +8,7 @@ from aiogram.types import InlineKeyboardMarkup
 from app.bot.keyboards import admin_deposit_action_kb, admin_manual_order_kb, ticket_detail_kb
 from app.bot.utils import esc, fmt_vnd
 from app.config import get_settings
+from app.i18n import t
 from app.models import Deposit, Order, Ticket
 
 logger = logging.getLogger(__name__)
@@ -87,17 +88,18 @@ async def notify_deposit_approved(
     credited_amount: int,
     new_balance: int,
     method: str,
+    user_lang: str = "vi",
 ) -> None:
     await notify_user(
         bot,
         user_tg_id,
-        (
-            f"✅ <b>NẠP TIỀN THÀNH CÔNG!</b>\n"
-            f"• Mã giao dịch: <code>{esc(deposit_code)}</code>\n"
-            f"• Số tiền cộng: <b>+{fmt_vnd(credited_amount)}</b>\n"
-            f"• Phương thức: <code>{esc(method.upper())}</code>\n"
-            f"• Số dư ví hiện tại: <b>{fmt_vnd(new_balance)}</b>\n\n"
-            f"Cảm ơn bạn đã ủng hộ shop!"
+        t(
+            "notif_dep_approved",
+            user_lang,
+            code=esc(deposit_code),
+            amt=fmt_vnd(credited_amount, user_lang),
+            method=esc(method.upper()),
+            balance=fmt_vnd(new_balance, user_lang),
         ),
     )
     await notify_admins(
@@ -118,16 +120,12 @@ async def notify_deposit_rejected(
     user_tg_id: int,
     deposit_code: str,
     reason: str,
+    user_lang: str = "vi",
 ) -> None:
     await notify_user(
         bot,
         user_tg_id,
-        (
-            f"❌ <b>YÊU CẦU NẠP TIỀN BỊ TỪ CHỐI</b>\n"
-            f"• Mã lệnh: <code>{esc(deposit_code)}</code>\n"
-            f"• Lý do: {esc(reason)}\n"
-            f"Nếu có nhầm lẫn, vui lòng mở Ticket hỗ trợ kèm ảnh biên lai."
-        ),
+        t("notif_dep_rejected", user_lang, code=esc(deposit_code), reason=esc(reason)),
     )
 
 
@@ -163,16 +161,12 @@ async def notify_order_fulfilled(
     user_tg_id: int,
     order_code: str,
     delivery_note: str,
+    user_lang: str = "vi",
 ) -> None:
     await notify_user(
         bot,
         user_tg_id,
-        (
-            f"🎉 <b>ĐƠN HÀNG {esc(order_code)} ĐÃ HOÀN THÀNH!</b>\n\n"
-            f"📦 <b>Kết quả bàn giao từ Shop:</b>\n"
-            f"<pre>{esc(delivery_note)}</pre>\n\n"
-            f"Nếu cần hỗ trợ thêm, bạn có thể mở Ticket ngay trong mục Đơn hàng."
-        ),
+        t("notif_order_fulfilled", user_lang, code=esc(order_code), note=esc(delivery_note)),
     )
 
 
@@ -184,15 +178,18 @@ async def notify_order_refunded(
     amount: int,
     reason: str,
     new_balance: int,
+    user_lang: str = "vi",
 ) -> None:
     await notify_user(
         bot,
         user_tg_id,
-        (
-            f"↩️ <b>ĐƠN HÀNG {esc(order_code)} ĐÃ ĐƯỢC HOÀN TIỀN</b>\n"
-            f"• Số tiền hoàn: <b>+{fmt_vnd(amount)}</b> về ví\n"
-            f"• Lý do: {esc(reason)}\n"
-            f"• Số dư ví hiện tại: <b>{fmt_vnd(new_balance)}</b>"
+        t(
+            "notif_order_refunded",
+            user_lang,
+            code=esc(order_code),
+            amt=fmt_vnd(amount, user_lang),
+            reason=esc(reason),
+            balance=fmt_vnd(new_balance, user_lang),
         ),
     )
 
@@ -203,14 +200,16 @@ async def notify_referral_commission(
     referrer_tg_id: int,
     commission_amount: int,
     order_code: str,
+    user_lang: str = "vi",
 ) -> None:
     await notify_user(
         bot,
         referrer_tg_id,
-        (
-            f"🎁 <b>BẠN NHẬN ĐƯỢC HOA HỒNG CTV!</b>\n"
-            f"• Tiền thưởng: <b>+{fmt_vnd(commission_amount)}</b> đã cộng vào ví\n"
-            f"• Nguồn: Đơn hàng <code>{esc(order_code)}</code> từ người bạn giới thiệu"
+        t(
+            "notif_commission",
+            user_lang,
+            amt=fmt_vnd(commission_amount, user_lang),
+            code=esc(order_code),
         ),
     )
 
@@ -235,18 +234,21 @@ async def notify_ticket_reply_to_user(
     ticket_id: int,
     ticket_code: str,
     reply_text: str,
+    user_lang: str = "vi",
 ) -> None:
     from aiogram.utils.keyboard import InlineKeyboardBuilder
     from aiogram.types import InlineKeyboardButton
 
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="💬 Xem & Trả lời Ticket", callback_data=f"tkview:{ticket_id}"))
+    kb.row(
+        InlineKeyboardButton(
+            text=t("notif_ticket_view_btn", user_lang),
+            callback_data=f"tkview:{ticket_id}",
+        )
+    )
     await notify_user(
         bot,
         user_tg_id,
-        (
-            f"🔵 <b>ADMIN PHẢN HỒI TICKET {esc(ticket_code)}</b>\n\n"
-            f"<blockquote>{esc(reply_text)}</blockquote>"
-        ),
+        t("notif_ticket_reply", user_lang, code=esc(ticket_code), reply=esc(reply_text)),
         reply_markup=kb.as_markup(),
     )

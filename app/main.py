@@ -53,11 +53,12 @@ async def lifespan(app: FastAPI):
         try:
             await bot.set_my_commands(
                 [
-                    BotCommand(command="start", description="Mở cửa hàng & Menu chính"),
-                    BotCommand(command="help", description="Hướng dẫn mua hàng & nạp tiền"),
-                    BotCommand(command="admin", description="Bảng quản trị (Admin)"),
-                    BotCommand(command="backup", description="Sao lưu cơ sở dữ liệu (Admin)"),
-                    BotCommand(command="cancel", description="Hủy thao tác hiện tại"),
+                    BotCommand(command="start", description="Open Shop & Main Menu / Mở cửa hàng"),
+                    BotCommand(command="lang", description="Switch Language (VN / EN)"),
+                    BotCommand(command="help", description="Help & Guide / Hướng dẫn"),
+                    BotCommand(command="admin", description="Admin Panel / Quản trị"),
+                    BotCommand(command="backup", description="Backup Database (Admin)"),
+                    BotCommand(command="cancel", description="Cancel action / Hủy thao tác"),
                 ]
             )
         except Exception as exc:

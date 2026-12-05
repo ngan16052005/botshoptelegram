@@ -1,38 +1,38 @@
 {% extends "base.html" %}
-{% block title %}Tổng quan{% endblock %}
-{% block heading %}Tổng quan cửa hàng{% endblock %}
-{% block subheading %}Theo dõi doanh thu, đơn hàng, kho tự động và lệnh nạp tiền theo thời gian thực{% endblock %}
+{% block title %}{{ tr('web_dash_title') }}{% endblock %}
+{% block heading %}{{ tr('web_dash_title') }}{% endblock %}
+{% block subheading %}{{ tr('web_dash_sub') }}{% endblock %}
 {% block actions %}
-  <a class="btn btn-ghost btn-sm" href="/admin/backup">💾 Tải Backup DB</a>
-  <a class="btn btn-primary btn-sm" href="/admin/stock">📥 Nhập kho nhanh</a>
+  <a class="btn btn-ghost btn-sm" href="/admin/backup">{{ tr('web_btn_backup') }}</a>
+  <a class="btn btn-primary btn-sm" href="/admin/stock">{{ tr('web_btn_quick_stock') }}</a>
 {% endblock %}
 
 {% block content %}
 <div class="kpi-grid">
   <div class="kpi-card">
-    <div class="kpi-label">Doanh thu hôm nay</div>
+    <div class="kpi-label">{{ tr('web_kpi_rev_today') }}</div>
     <div class="kpi-value">{{ stats.revenue_today | vnd }}</div>
-    <div class="kpi-meta">{{ stats.orders_today }} đơn hôm nay • 7 ngày: {{ stats.revenue_7d | vnd }}</div>
+    <div class="kpi-meta">{{ stats.orders_today }} • 7d: {{ stats.revenue_7d | vnd }}</div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-label">Doanh thu 30 ngày</div>
+    <div class="kpi-label">{{ tr('web_kpi_rev_30d') }}</div>
     <div class="kpi-value">{{ stats.revenue_30d | vnd }}</div>
-    <div class="kpi-meta">Tổng toàn thời gian: {{ stats.revenue_total | vnd }}</div>
+    <div class="kpi-meta">Total: {{ stats.revenue_total | vnd }}</div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-label">Nạp tiền hôm nay</div>
+    <div class="kpi-label">{{ tr('web_kpi_dep_today') }}</div>
     <div class="kpi-value">{{ stats.deposits_today | vnd }}</div>
-    <div class="kpi-meta">Tổng số dư ví khách: {{ stats.total_wallet_balance | vnd }}</div>
+    <div class="kpi-meta">Wallets: {{ stats.total_wallet_balance | vnd }}</div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-label">Khách hàng</div>
+    <div class="kpi-label">{{ tr('web_kpi_users') }}</div>
     <div class="kpi-value">{{ stats.total_users }}</div>
-    <div class="kpi-meta">+{{ stats.new_users_today }} mới hôm nay • {{ stats.total_products }} sản phẩm</div>
+    <div class="kpi-meta">+{{ stats.new_users_today }} • {{ stats.total_products }} products</div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-label">Cần xử lý ngay</div>
+    <div class="kpi-label">{{ tr('web_kpi_pending') }}</div>
     <div class="kpi-value">{{ stats.pending_orders + stats.pending_deposits + stats.open_tickets }}</div>
-    <div class="kpi-meta">{{ stats.pending_orders }} đơn • {{ stats.pending_deposits }} nạp • {{ stats.open_tickets }} ticket</div>
+    <div class="kpi-meta">{{ stats.pending_orders }} orders • {{ stats.pending_deposits }} top-ups • {{ stats.open_tickets }} tickets</div>
   </div>
 </div>
 
