@@ -15,7 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from app.bot.loader import create_bot, create_dispatcher
 from app.config import get_settings
 from app.database import dispose_db, init_db
+from app.services.ops_scheduler import start_ops_scheduler_loop
 from app.web.routes_admin import router as admin_router
+from app.web.routes_miniapp import router as miniapp_router
 from app.web.routes_webhook import router as webhook_router
 
 cfg = get_settings()
@@ -24,6 +26,18 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
 )
 logger = logging.getLogger("botbanhang")
+
+BOT_COMMANDS: list[BotCommand] = [
+    BotCommand(command="start", description="Open Shop & Main Menu / Mở cửa hàng"),
+    BotCommand(command="profile", description="VIP Profile & Membership / Hồ sơ VIP"),
+    BotCommand(command="checkin", description="Daily Check-in (+pts) / Điểm danh ngày"),
+    BotCommand(command="redeem", description="Redeem Gift Code / Nhập mã quà tặng"),
+    BotCommand(command="lang", description="Switch Language (VN / EN)"),
+    BotCommand(command="help", description="Help & Guide / Hướng dẫn"),
+    BotCommand(command="admin", description="Admin Panel / Quản trị"),
+    BotCommand(command="backup", description="Backup Database (Admin)"),
+    BotCommand(command="cancel", description="Cancel action / Hủy thao tác"),
+]
 
 
 def _has_real_bot_token(token: str) -> bool:
@@ -41,7 +55,9 @@ async def lifespan(app: FastAPI):
 
     app.state.bot = None
     app.state.dp = None
+    app.state.ops_task = None
     polling_task: asyncio.Task | None = None
+    ops_task: asyncio.Task | None = None
 
     skip_bot = os.environ.get("SKIP_BOT_START", "0") == "1"
     if not skip_bot and _has_real_bot_token(settings.bot_token):
@@ -51,16 +67,7 @@ async def lifespan(app: FastAPI):
         app.state.dp = dp
 
         try:
-            await bot.set_my_commands(
-                [
-                    BotCommand(command="start", description="Open Shop & Main Menu / Mở cửa hàng"),
-                    BotCommand(command="lang", description="Switch Language (VN / EN)"),
-                    BotCommand(command="help", description="Help & Guide / Hướng dẫn"),
-                    BotCommand(command="admin", description="Admin Panel / Quản trị"),
-                    BotCommand(command="backup", description="Backup Database (Admin)"),
-                    BotCommand(command="cancel", description="Cancel action / Hủy thao tác"),
-                ]
-            )
+            await bot.set_my_commands(BOT_COMMANDS)
         except Exception as exc:
             logger.warning("Could not set bot commands: %s", exc)
 
@@ -85,9 +92,19 @@ async def lifespan(app: FastAPI):
             "Web Admin Dashboard & Payment Webhooks remain active."
         )
 
+    skip_ops = os.environ.get("SKIP_OPS_SCHEDULER", "0") == "1"
+    if not skip_bot and not skip_ops:
+        ops_task = start_ops_scheduler_loop(bot=app.state.bot, interval_seconds=300)
+        app.state.ops_task = ops_task
+        logger.info("Automated ops scheduler started (interval=300s)")
+
     try:
         yield
     finally:
+        if ops_task is not None:
+            ops_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await ops_task
         if polling_task is not None:
             polling_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -111,6 +128,7 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(webhook_router)
     app.include_router(admin_router)
+    app.include_router(miniapp_router)
     return app
 
 

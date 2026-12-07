@@ -190,14 +190,17 @@ def test_bilingual_storefront_i18n_completeness_and_ast_usage() -> None:
                 assert expected == given, f"Kwargs mismatch for {k} in {rel}:{node.lineno}"
 
 
-# --- 2. Dispatcher Registers All 9 Routers ---
+# --- 2. Dispatcher Registers All 12 Routers ---
 
 def test_create_dispatcher_registers_all_9_routers() -> None:
     from app.bot.handlers import (
         admin,
         affiliate,
         cart,
+        giftcode,
+        inline,
         orders,
+        profile,
         reviews,
         shop,
         start,
@@ -215,6 +218,9 @@ def test_create_dispatcher_registers_all_9_routers() -> None:
         reviews.router,
         affiliate.router,
         tickets.router,
+        inline.router,
+        profile.router,
+        giftcode.router,
     ]
     prev_parents = {r: r._parent_router for r in all_routers}
     try:
@@ -222,7 +228,7 @@ def test_create_dispatcher_registers_all_9_routers() -> None:
             r._parent_router = None
         dp = create_dispatcher()
         router_names = [r.name for r in dp.sub_routers]
-        assert len(router_names) == 9
+        assert len(router_names) == 12
         assert router_names == [
             "admin",
             "start",
@@ -233,6 +239,9 @@ def test_create_dispatcher_registers_all_9_routers() -> None:
             "reviews",
             "affiliate",
             "tickets",
+            "inline",
+            "profile",
+            "giftcode",
         ]
     finally:
         for r, parent in prev_parents.items():

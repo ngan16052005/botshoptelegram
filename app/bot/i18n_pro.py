@@ -178,6 +178,110 @@ PRO_MESSAGES: dict[str, dict[str, str]] = {
         "vi": "⚠️ Mini App hiện chưa sẵn sàng (cần cấu hình tên miền HTTPS công khai).",
         "en": "⚠️ Mini App is not available yet (requires a public HTTPS domain).",
     },
+
+    # --- Welcome Quick-Action Buttons ---
+    "kb_open_miniapp": {
+        "vi": "📱 Mở Shop Mini App",
+        "en": "📱 Open Shop Mini App",
+    },
+    "kb_profile": {
+        "vi": "🪪 Hồ sơ VIP",
+        "en": "🪪 VIP Profile",
+    },
+    "kb_redeem_gift": {
+        "vi": "🎁 Nhập Gift Code",
+        "en": "🎁 Redeem Gift Code",
+    },
+
+    # --- Gift Code Redemption Flow ---
+    "gift_prompt_detail": {
+        "vi": (
+            "🎁 <b>NHẬP MÃ GIFT CODE</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "Gửi mã quà tặng của bạn (ví dụ: <code>GIFT-XXXX-XXXX</code>) để nhận <b>số dư ví</b> hoặc <b>điểm thưởng</b> ngay lập tức.\n"
+            "<i>Bạn cũng có thể dùng nhanh lệnh <code>/redeem MÃ_QUÀ_TẶNG</code>.</i>"
+        ),
+        "en": (
+            "🎁 <b>REDEEM GIFT CODE</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "Send your gift code (e.g. <code>GIFT-XXXX-XXXX</code>) to instantly claim <b>wallet credit</b> or <b>reward points</b>.\n"
+            "<i>You can also run <code>/redeem YOUR_CODE</code> directly.</i>"
+        ),
+    },
+    "gift_redeem_points_ok": {
+        "vi": (
+            "🎉 <b>ĐỔI GIFT CODE THÀNH CÔNG!</b>\n"
+            "• Mã quà tặng: <code>{code}</code>\n"
+            "• Đã cộng điểm thưởng: <b>+{points} điểm</b>\n"
+            "• Tổng điểm hiện có: <b>{total_points} điểm</b>"
+        ),
+        "en": (
+            "🎉 <b>GIFT CODE REDEEMED!</b>\n"
+            "• Gift Code: <code>{code}</code>\n"
+            "• Reward Points Credited: <b>+{points} pts</b>\n"
+            "• New Points Balance: <b>{total_points} pts</b>"
+        ),
+    },
+    "gift_redeem_note": {
+        "vi": "\n📝 Ghi chú: <i>{note}</i>",
+        "en": "\n📝 Note: <i>{note}</i>",
+    },
+    "gift_need_text": {
+        "vi": "❌ Vui lòng gửi mã quà tặng dưới dạng tin nhắn văn bản hoặc bấm Hủy.",
+        "en": "❌ Please send your gift code as a text message or tap Cancel.",
+    },
+    "gift_cancelled_alert": {
+        "vi": "Đã hủy nhập Gift Code.",
+        "en": "Gift code redemption cancelled.",
+    },
+    "gift_cancelled_msg": {
+        "vi": "❌ Đã hủy thao tác nhập Gift Code.",
+        "en": "❌ Gift code redemption cancelled.",
+    },
+    "gift_err_empty": {
+        "vi": "Vui lòng nhập mã quà tặng hợp lệ.",
+        "en": "Please enter a valid gift code.",
+    },
+    "gift_err_user": {
+        "vi": "Không tìm thấy tài khoản người dùng.",
+        "en": "User account not found.",
+    },
+    "gift_err_not_found": {
+        "vi": "Mã quà tặng không tồn tại.",
+        "en": "Gift code does not exist.",
+    },
+    "gift_err_disabled": {
+        "vi": "Mã quà tặng đã bị vô hiệu hóa.",
+        "en": "This gift code has been disabled.",
+    },
+    "gift_err_used": {
+        "vi": "Mã quà tặng này đã được sử dụng.",
+        "en": "This gift code has already been redeemed.",
+    },
+    "gift_err_expired": {
+        "vi": "Mã quà tặng đã hết hạn sử dụng.",
+        "en": "This gift code has expired.",
+    },
+
+    # --- Wholesale / Bulk Price Tiers & Quick Buy Preview ---
+    "prod_bulk_tiers_header": {
+        "vi": "📦 <b>Bảng giá sỉ (mua nhiều giảm sâu):</b>",
+        "en": "📦 <b>Wholesale / Bulk Price Tiers:</b>",
+    },
+    "prod_bulk_tier_row": {
+        "vi": "• Từ <b>{min_qty}+</b> cái: <b>{unit_price}</b>/cái <i>(-{pct}%)</i>",
+        "en": "• Buy <b>{min_qty}+</b>: <b>{unit_price}</b>/unit <i>(-{pct}%)</i>",
+    },
+    "quick_buy_tier_line": {
+        "vi": "📦 <b>Giá sỉ ({min_qty}+):</b> <s>{base_price}</s> → <b>{unit_price}</b>/cái (tiết kiệm <b>{saved}</b>)\n",
+        "en": "📦 <b>Bulk Tier ({min_qty}+):</b> <s>{base_price}</s> → <b>{unit_price}</b>/unit (save <b>{saved}</b>)\n",
+    },
+
+    # --- Deep-Link Product Fallback ---
+    "deeplink_prod_unavailable": {
+        "vi": "⚠️ Sản phẩm bạn chọn hiện không tồn tại hoặc đã ngừng kinh doanh. Mời bạn xem các sản phẩm khác tại cửa hàng!",
+        "en": "⚠️ The requested product does not exist or is no longer available. Please browse our other products below!",
+    },
 }
 
 

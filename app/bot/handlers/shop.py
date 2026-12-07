@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
+from app.bot.i18n_pro import tp
 from app.bot.i18n_storefront import ts
 from app.bot.keyboards import (
     BTNS_SEARCH,
@@ -33,7 +34,7 @@ from app.bot.utils import (
     safe_edit_or_send,
 )
 from app.i18n import normalize_lang, t
-from app.models import User
+from app.models import ProductPriceTier, User
 from app.services.catalog_service import (
     ProductWithStock,
     get_product_with_stock,
@@ -53,6 +54,7 @@ from app.services.engagement_service import (
     toggle_favorite,
 )
 from app.services.order_service import CheckoutResult, OrderError, OutOfStockError, checkout_items
+from app.services.pricing_service import list_product_price_tiers, resolve_unit_price
 from app.services.user_service import InsufficientBalanceError, get_user_by_id
 
 router = Router(name="shop")
@@ -207,10 +209,12 @@ def _format_product_card(
     pws: ProductWithStock,
     lang: str,
     rating_summary: tuple[float, int] | None = None,
+    price_tiers: list[ProductPriceTier] | None = None,
 ) -> str:
     p = pws.product
-    price_line = f"<b>{fmt_vnd(p.price, lang)}</b>"
-    if p.original_price and p.original_price > p.price:
+    base_price = int(p.price)
+    price_line = f"<b>{fmt_vnd(base_price, lang)}</b>"
+    if p.original_price and p.original_price > base_price:
         price_line += f"  <s>{fmt_vnd(p.original_price, lang)}</s>"
     stock_line = (
         t("stock_avail_text", lang, n=pws.available_stock)
@@ -228,6 +232,28 @@ def _format_product_card(
     if rating_summary is not None and rating_summary[1] > 0:
         avg, cnt = rating_summary
         lines.append(ts("prod_card_rating", lang, avg=f"{avg:.1f}", count=cnt))
+    effective_tiers = [
+        tier for tier in (price_tiers or []) if int(tier.unit_price) < base_price
+    ]
+    if effective_tiers:
+        lines.append("")
+        lines.append(tp("prod_bulk_tiers_header", lang))
+        for tier in effective_tiers:
+            t_price = int(tier.unit_price)
+            pct = (
+                max(1, int(round((base_price - t_price) * 100 / base_price)))
+                if base_price > 0
+                else 0
+            )
+            lines.append(
+                tp(
+                    "prod_bulk_tier_row",
+                    lang,
+                    min_qty=int(tier.min_qty),
+                    unit_price=fmt_vnd(t_price, lang),
+                    pct=pct,
+                )
+            )
     if p.warranty_note:
         lines.append(t("prod_card_warranty", lang, val=esc(p.warranty_note)))
     if p.description:
@@ -235,8 +261,8 @@ def _format_product_card(
     return "\n".join(lines)
 
 
-async def _render_product_detail(
-    callback: CallbackQuery,
+async def render_product_detail(
+    target: Message | CallbackQuery,
     session: AsyncSession,
     db_user: User,
     pws: ProductWithStock,
@@ -245,13 +271,19 @@ async def _render_product_detail(
     allow_send_photo: bool = True,
 ) -> None:
     rating_summary = await get_product_rating_summary(session, pws.product.id)
+    price_tiers = await list_product_price_tiers(session, pws.product.id)
     fav = await is_favorite(session, db_user.id, pws.product.id)
     restock_sub = (
         await is_restock_subscribed(session, db_user.id, pws.product.id)
         if (not pws.in_stock and pws.is_digital)
         else False
     )
-    card = _format_product_card(pws, lang, rating_summary=rating_summary)
+    card = _format_product_card(
+        pws,
+        lang,
+        rating_summary=rating_summary,
+        price_tiers=price_tiers,
+    )
     kb = product_detail_kb(
         pws,
         lang=lang,
@@ -259,7 +291,7 @@ async def _render_product_detail(
         review_count=rating_summary[1],
         restock_subscribed=restock_sub,
     )
-    msg = callback.message
+    msg = target.message if isinstance(target, CallbackQuery) else target
     if allow_send_photo and pws.product.image_url and msg is not None:
         try:
             await msg.answer_photo(
@@ -271,7 +303,8 @@ async def _render_product_detail(
         except Exception:
             pass
     if (
-        not allow_send_photo
+        isinstance(target, CallbackQuery)
+        and not allow_send_photo
         and msg is not None
         and isinstance(msg, Message)
         and msg.photo
@@ -284,7 +317,10 @@ async def _render_product_detail(
                 return
         except Exception:
             pass
-    await safe_edit_or_send(callback, card, reply_markup=kb)
+    await safe_edit_or_send(target, card, reply_markup=kb)
+
+
+_render_product_detail = render_product_detail
 
 
 async def _render_product_collection(
@@ -638,7 +674,22 @@ async def _render_quick_buy_confirm(
         await safe_edit_or_send(target, t("prod_not_found", lang))
         return
 
-    subtotal = int(pws.product.price) * qty
+    base_price = int(pws.product.price)
+    unit_price, active_tier = await resolve_unit_price(session, pws.product, qty)
+    subtotal = unit_price * qty
+
+    tier_line = ""
+    if active_tier is not None:
+        saved_total = max(0, (base_price - unit_price) * qty)
+        tier_line = tp(
+            "quick_buy_tier_line",
+            lang,
+            min_qty=int(active_tier.min_qty),
+            base_price=fmt_vnd(base_price, lang),
+            unit_price=fmt_vnd(unit_price, lang),
+            saved=fmt_vnd(saved_total, lang),
+        )
+
     vip_tier = get_user_vip_tier(int(getattr(db_user, "total_spent", 0) or 0))
     vip_discount = (subtotal * vip_tier.discount_percent) // 100
     vip_line = ""
@@ -682,9 +733,9 @@ async def _render_quick_buy_confirm(
         name=esc(pws.product.name),
         ptype=product_type_label(pws.product.product_type, lang),
         qty=qty,
-        price=fmt_vnd(pws.product.price, lang),
+        price=fmt_vnd(unit_price, lang),
         subtotal=fmt_vnd(subtotal, lang),
-        coupon_line=f"{vip_line}{coupon_line}",
+        coupon_line=f"{tier_line}{vip_line}{coupon_line}",
         total=fmt_vnd(total, lang),
         balance=fmt_vnd(db_user.balance, lang),
         balance_status=status_balance,
