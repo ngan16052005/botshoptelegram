@@ -1,0 +1,33 @@
+# Version control & IDE
+.git/
+.gitignore
+.gitattributes
+.vscode/
+.idea/
+
+# Python virtual environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & local runtime data
+.env
+.env.*
+!.env.example
+data/
+backups/
+logs/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+
+# Tests & docs not needed in runtime image
+tests/
+README.md
+deploy/
+docker-compose.yml

@@ -22,7 +22,7 @@ from app.services.pricing_service import (
     redeem_gift_code,
 )
 from app.services.user_service import get_or_create_user
-from app.web import routes_admin
+from app.web.routes import admin as routes_admin
 
 
 def _extract_csrf(html_text: str) -> str:

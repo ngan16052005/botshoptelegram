@@ -7,8 +7,8 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.bot.i18n_pro import tp
-from app.bot.i18n_storefront import ts
+from app.bot.i18n.pro import tp
+from app.bot.i18n.storefront import ts
 from app.bot.keyboards import (
     BTNS_SEARCH,
     BTNS_SHOP,

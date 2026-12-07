@@ -3,7 +3,7 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from app.bot.i18n_buyer import tb
+from app.bot.i18n.buyer import tb
 from app.bot.utils import fmt_vnd
 from app.i18n import t
 from app.models import Order, Ticket

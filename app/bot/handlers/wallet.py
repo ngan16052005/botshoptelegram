@@ -6,9 +6,9 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.i18n_buyer import tb
+from app.bot.i18n.buyer import tb
 from app.bot.keyboards import BTNS_WALLET, cancel_inline_kb, deposit_amount_kb
-from app.bot.keyboards_buyer import (
+from app.bot.keyboards.buyer import (
     buyer_deposit_cancelled_kb,
     buyer_deposit_invoice_kb,
     buyer_personal_qr_kb,

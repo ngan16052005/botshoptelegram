@@ -8,10 +8,10 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.bot.i18n_buyer import tb
-from app.bot.i18n_storefront import ts
+from app.bot.i18n.buyer import tb
+from app.bot.i18n.storefront import ts
 from app.bot.keyboards import BTNS_ORDERS, cancel_inline_kb
-from app.bot.keyboards_buyer import (
+from app.bot.keyboards.buyer import (
     buyer_order_detail_kb,
     buyer_orders_empty_kb,
     buyer_orders_list_kb,

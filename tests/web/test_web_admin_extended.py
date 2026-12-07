@@ -25,7 +25,7 @@ from app.services.user_service import (
     adjust_wallet_balance,
     get_or_create_user,
 )
-from app.web.i18n_web import WEB_MESSAGES, wt
+from app.web.i18n import WEB_MESSAGES, wt
 
 
 def _extract_csrf(html_text: str) -> str:
@@ -68,7 +68,7 @@ def test_i18n_web_catalog_completeness_and_template_keys() -> None:
         assert "en" in entry and entry["en"].strip(), f"Missing EN for {key}"
 
     # Every tr('...') key used across all 11 HTML templates must exist in WEB_MESSAGES or BASE_MESSAGES
-    tpl_dir = Path(__file__).resolve().parent.parent / "app" / "web" / "templates"
+    tpl_dir = Path(__file__).resolve().parent.parent.parent / "app" / "web" / "templates" / "admin"
     tpl_files = sorted(tpl_dir.glob("*.html"))
     assert len(tpl_files) == 11
 

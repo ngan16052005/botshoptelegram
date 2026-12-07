@@ -13,7 +13,7 @@ from aiogram.types import (
     InputTextMessageContent,
 )
 
-from app.bot.i18n_pro import tp
+from app.bot.i18n.pro import tp
 from app.bot.utils import esc, fmt_vnd, is_admin_tg, product_type_label
 from app.database import get_session_factory
 from app.i18n import normalize_lang, t

@@ -7,9 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.handlers.shop import send_checkout_success
-from app.bot.i18n_buyer import tb
+from app.bot.i18n.buyer import tb
 from app.bot.keyboards import BTNS_CART, cancel_inline_kb
-from app.bot.keyboards_buyer import buyer_cart_kb
+from app.bot.keyboards.buyer import buyer_cart_kb
 from app.bot.states import CartStates
 from app.bot.utils import esc, fmt_vnd, safe_edit_or_send
 from app.i18n import t

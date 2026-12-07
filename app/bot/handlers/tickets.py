@@ -7,9 +7,9 @@ from sqlalchemy import desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.bot.i18n_buyer import tb
+from app.bot.i18n.buyer import tb
 from app.bot.keyboards import BTNS_SUPPORT, cancel_inline_kb, ticket_detail_kb
-from app.bot.keyboards_buyer import buyer_ticket_detail_kb, buyer_tickets_menu_kb
+from app.bot.keyboards.buyer import buyer_ticket_detail_kb, buyer_tickets_menu_kb
 from app.bot.notifications import notify_admins, notify_ticket_created
 from app.bot.states import TicketStates
 from app.bot.utils import esc, fmt_dt, safe_edit_or_send, status_badge

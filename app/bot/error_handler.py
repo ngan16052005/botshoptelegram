@@ -8,7 +8,7 @@ from aiogram import Dispatcher
 from aiogram.types import ErrorEvent
 
 import app.database as db_module
-from app.bot.i18n_pro import tp
+from app.bot.i18n.pro import tp
 from app.i18n import normalize_lang
 from app.services.user_service import get_user_by_tg_id
 

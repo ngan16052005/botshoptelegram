@@ -16,9 +16,7 @@ from app.bot.loader import create_bot, create_dispatcher
 from app.config import get_settings
 from app.database import dispose_db, init_db
 from app.services.ops_scheduler import start_ops_scheduler_loop
-from app.web.routes_admin import router as admin_router
-from app.web.routes_miniapp import router as miniapp_router
-from app.web.routes_webhook import router as webhook_router
+from app.web.routes import admin_router, miniapp_router, webhook_router
 
 cfg = get_settings()
 logging.basicConfig(

@@ -11,9 +11,9 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
-from app.bot.i18n_admin import ta
-from app.bot.i18n_pro import tp
-from app.bot.i18n_storefront import ts
+from app.bot.i18n.admin import ta
+from app.bot.i18n.pro import tp
+from app.bot.i18n.storefront import ts
 from app.bot.utils import fmt_vnd
 from app.i18n import btn_texts, t
 from app.models import Category, Coupon, Deposit, Order, Ticket, User

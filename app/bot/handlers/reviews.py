@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.i18n_storefront import ts
+from app.bot.i18n.storefront import ts
 from app.bot.keyboards import (
     product_reviews_kb,
     review_comment_kb,

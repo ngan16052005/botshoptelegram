@@ -26,12 +26,12 @@ from app.services.user_service import (
     get_or_create_user,
     set_user_ban,
 )
-from app.web.miniapp_auth import (
+from app.web.security.miniapp_auth import (
     MiniAppAuthError,
     build_signed_init_data,
     verify_telegram_init_data,
 )
-from app.web.routes_miniapp import router as miniapp_router
+from app.web.routes.miniapp import router as miniapp_router
 
 TEST_BOT_TOKEN = "123456789:AAH_test_bot_token_for_miniapp_hmac_verification"
 
@@ -594,7 +594,7 @@ def test_miniapp_full_api_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_miniapp_js_has_zero_unsafe_dom_sinks() -> None:
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     js_path = root / "app" / "web" / "static" / "js" / "miniapp.js"
     src = js_path.read_text(encoding="utf-8")
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):

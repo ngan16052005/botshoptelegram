@@ -70,11 +70,11 @@ from app.services.user_service import (
     redeem_points_to_wallet,
     set_user_language,
 )
-from app.web.miniapp_auth import MiniAppAuthError, verify_telegram_init_data
+from app.web.security.miniapp_auth import MiniAppAuthError, verify_telegram_init_data
 
 logger = logging.getLogger(__name__)
 
-TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 router = APIRouter(tags=["miniapp"])

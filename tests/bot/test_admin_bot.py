@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.handlers import admin as admin_handlers
 from app.bot.handlers.admin import AdminFilter
-from app.bot.i18n_admin import ADMIN_MESSAGES, ta
+from app.bot.i18n.admin import ADMIN_MESSAGES, ta
 from app.bot.keyboards import (
     admin_coupons_kb,
     admin_deposit_action_kb,
@@ -194,8 +194,8 @@ def test_bilingual_admin_i18n_completeness_and_usage() -> None:
     assert ta("nonexistent_key_xyz", "en") == "nonexistent_key_xyz"
 
     # Verify every literal ta(...) call in admin.py and keyboards.py uses a real key & exact kwargs
-    root = Path(__file__).resolve().parent.parent
-    for rel in ("app/bot/handlers/admin.py", "app/bot/keyboards.py"):
+    root = Path(__file__).resolve().parent.parent.parent
+    for rel in ("app/bot/handlers/admin.py", "app/bot/keyboards/common.py"):
         tree = ast.parse((root / rel).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if (
@@ -765,7 +765,7 @@ async def test_admin_deposits_pagination_custom_amount_and_reject_reason(
 
 @pytest.mark.asyncio
 async def test_no_double_callback_answer_and_fsm_cleanup(db_session: AsyncSession) -> None:
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     tree = ast.parse((root / "app/bot/handlers/admin.py").read_text(encoding="utf-8"))
 
     def _is_cb_answer(stmt: ast.stmt) -> bool:

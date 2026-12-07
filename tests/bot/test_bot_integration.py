@@ -23,7 +23,7 @@ from app.bot.handlers import shop as shop_handlers
 from app.bot.handlers import start as start_handlers
 from app.bot.handlers.giftcode import GiftCodeState
 from app.bot.handlers.inline import build_inline_deep_link
-from app.bot.i18n_pro import PRO_MESSAGES, tp
+from app.bot.i18n.pro import PRO_MESSAGES, tp
 from app.bot.keyboards import welcome_quick_kb
 from app.bot.loader import create_dispatcher
 from app.bot.middlewares import DbAndAccessMiddleware, parse_start_payload
@@ -332,13 +332,13 @@ def test_create_dispatcher_registers_12_routers_and_error_handler() -> None:
 
 def test_wave3_i18n_pro_ast_usage_integrity() -> None:
     formatter = string.Formatter()
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     checked = 0
     for rel in (
         "app/bot/handlers/giftcode.py",
         "app/bot/handlers/shop.py",
         "app/bot/handlers/start.py",
-        "app/bot/keyboards.py",
+        "app/bot/keyboards/common.py",
     ):
         tree = ast.parse((root / rel).read_text(encoding="utf-8"))
         for node in ast.walk(tree):

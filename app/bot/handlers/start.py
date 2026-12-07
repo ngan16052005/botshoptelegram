@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.handlers.profile import resolve_miniapp_url
 from app.bot.handlers.shop import render_product_detail
-from app.bot.i18n_pro import tp
-from app.bot.i18n_storefront import ts
+from app.bot.i18n.pro import tp
+from app.bot.i18n.storefront import ts
 from app.bot.keyboards import (
     BTNS_LANG,
     checkin_result_kb,

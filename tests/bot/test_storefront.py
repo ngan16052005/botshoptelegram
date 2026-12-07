@@ -20,7 +20,7 @@ from app.bot.handlers import shop as shop_handlers
 from app.bot.handlers import start as start_handlers
 from app.bot.handlers import wallet as wallet_handlers
 from app.bot.handlers.reviews import ReviewStates
-from app.bot.i18n_storefront import STOREFRONT_MESSAGES, ts
+from app.bot.i18n.storefront import STOREFRONT_MESSAGES, ts
 from app.bot.keyboards import categories_kb, product_detail_kb, quick_buy_confirm_kb
 from app.bot.loader import create_dispatcher
 from app.models import DailyCheckin, utcnow
@@ -162,9 +162,9 @@ def test_bilingual_storefront_i18n_completeness_and_ast_usage() -> None:
     assert "Bán chạy" in ts("kb_bestsellers", "fr")
     assert ts("nonexistent_storefront_key_xyz", "en") == "nonexistent_storefront_key_xyz"
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     files = (
-        "app/bot/keyboards.py",
+        "app/bot/keyboards/common.py",
         "app/bot/handlers/start.py",
         "app/bot/handlers/shop.py",
         "app/bot/handlers/orders.py",

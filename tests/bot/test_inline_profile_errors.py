@@ -22,7 +22,7 @@ from app.bot.handlers.profile import (
     profile_kb,
     resolve_miniapp_url,
 )
-from app.bot.i18n_pro import PRO_MESSAGES, tp
+from app.bot.i18n.pro import PRO_MESSAGES, tp
 from app.config import get_settings
 from app.services.catalog_service import create_category, create_product
 from app.services.engagement_service import submit_product_review
@@ -141,7 +141,7 @@ def test_i18n_pro_completeness_and_ast_usage() -> None:
     assert tp("inline_buy_btn", "de") == "⚡ Xem & Mua ngay"
     assert tp("missing_pro_key_xyz", "en") == "missing_pro_key_xyz"
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     target_files = (
         "app/bot/handlers/inline.py",
         "app/bot/handlers/profile.py",

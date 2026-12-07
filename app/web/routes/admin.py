@@ -129,7 +129,7 @@ from app.services.user_service import (
     list_users,
     set_user_ban,
 )
-from app.web.auth import (
+from app.web.security.admin_auth import (
     check_login_rate_limit,
     clear_admin_session,
     clear_login_failures,
@@ -139,9 +139,9 @@ from app.web.auth import (
     verify_admin_credentials,
     verify_csrf_token,
 )
-from app.web.i18n_web import wt
+from app.web.i18n import wt
 
-TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "admin"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.filters["vnd"] = fmt_vnd
 templates.env.filters["dt"] = fmt_dt

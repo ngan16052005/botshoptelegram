@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.handlers.tickets import format_ticket_thread
-from app.bot.i18n_admin import ta
+from app.bot.i18n.admin import ta
 from app.bot.keyboards import (
     BTNS_ADMIN,
     admin_coupons_kb,

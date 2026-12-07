@@ -19,7 +19,7 @@ from app.bot.handlers import orders as orders_handlers
 from app.bot.handlers import tickets as tickets_handlers
 from app.bot.handlers import wallet as wallet_handlers
 from app.bot.handlers.orders import BuyerOrderStates
-from app.bot.i18n_buyer import BUYER_MESSAGES, tb
+from app.bot.i18n.buyer import BUYER_MESSAGES, tb
 from app.bot.loader import create_dispatcher
 from app.bot.states import WalletStates
 from app.models import CartItem, Deposit, Order, StockItem, Ticket, utcnow
@@ -154,9 +154,9 @@ def test_bilingual_buyer_i18n_completeness_and_ast_usage() -> None:
     assert "Tra cứu mã đơn" in tb("kb_order_search", "fr")
     assert tb("nonexistent_buyer_key_xyz", "en") == "nonexistent_buyer_key_xyz"
 
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     files = (
-        "app/bot/keyboards_buyer.py",
+        "app/bot/keyboards/buyer.py",
         "app/bot/handlers/orders.py",
         "app/bot/handlers/cart.py",
         "app/bot/handlers/wallet.py",

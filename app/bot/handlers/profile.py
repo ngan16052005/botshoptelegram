@@ -16,8 +16,8 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.i18n_pro import tp
-from app.bot.i18n_storefront import ts
+from app.bot.i18n.pro import tp
+from app.bot.i18n.storefront import ts
 from app.bot.keyboards import language_picker_kb
 from app.bot.utils import esc, fmt_vnd, safe_edit_or_send
 from app.config import get_settings
