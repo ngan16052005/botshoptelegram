@@ -534,6 +534,13 @@ textarea { min-height: 88px; resize: vertical; }
   overflow: hidden;
 }
 .modal-lg { max-width: 760px; }
+.modal > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -541,6 +548,7 @@ textarea { min-height: 88px; resize: vertical; }
   padding: 16px 20px;
   border-bottom: 1px solid var(--border);
   background: rgba(15, 23, 42, 0.6);
+  flex-shrink: 0;
 }
 .modal-title { font-size: 16px; font-weight: 700; color: #fff; }
 .modal-close {
@@ -557,6 +565,8 @@ textarea { min-height: 88px; resize: vertical; }
 .modal-body {
   padding: 18px 20px;
   overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 .modal-footer {
   padding: 12px 20px;
@@ -565,6 +575,7 @@ textarea { min-height: 88px; resize: vertical; }
   justify-content: flex-end;
   gap: 8px;
   background: rgba(15, 23, 42, 0.45);
+  flex-shrink: 0;
 }
 
 /* Mini stats & Operational Health */

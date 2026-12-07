@@ -390,6 +390,15 @@ def test_pagination_across_deposits_users_and_stock(tmp_path: Path) -> None:
         assert "BULK-ITEM-13" in rs1.text and "BULK-ITEM-01" not in rs1.text
         assert "BULK-ITEM-01" in rs3.text and "BULK-ITEM-13" not in rs3.text
 
+        # Regression: empty/invalid product_id in GET filter form must NOT return 422
+        assert client.get("/admin/stock?product_id=&status=sold").status_code == 200
+        rs_avail_empty = client.get("/admin/stock?product_id=&status=available")
+        assert rs_avail_empty.status_code == 200
+        assert "BULK-ITEM-13" in rs_avail_empty.text
+        assert client.get("/admin/stock?product_id=&status=all").status_code == 200
+        assert client.get("/admin/stock?product_id=invalid&status=available").status_code == 200
+        assert client.get("/admin/stock?product_id=1&status=available").status_code == 200
+
 
 def test_deposits_receipt_badge_custom_reject_and_points_ledger(tmp_path: Path) -> None:
     app = _setup_app(tmp_path, "deposits_points.db")

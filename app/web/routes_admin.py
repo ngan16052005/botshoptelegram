@@ -659,7 +659,7 @@ async def web_delete_product(
 @router.get("/admin/stock", response_class=HTMLResponse)
 async def admin_stock_page(
     request: Request,
-    product_id: int | None = None,
+    product_id: str | None = None,
     status: str = "available",
     page: int = 1,
     per_page: int = 30,
@@ -669,6 +669,10 @@ async def admin_stock_page(
     if not sess:
         return RedirectResponse(url="/admin/login", status_code=302)
 
+    parsed_product_id: int | None = None
+    if product_id is not None and product_id.strip().isdigit():
+        parsed_product_id = int(product_id.strip())
+
     settings_map = await get_all_settings(session)
     digital_products = await list_products(
         session, active_only=False, product_type="digital_auto", limit=300
@@ -676,8 +680,8 @@ async def admin_stock_page(
 
     status_filter = status if status != "all" else None
     count_stmt = select(func.count(StockItem.id))
-    if product_id is not None:
-        count_stmt = count_stmt.where(StockItem.product_id == product_id)
+    if parsed_product_id is not None:
+        count_stmt = count_stmt.where(StockItem.product_id == parsed_product_id)
     if status_filter:
         count_stmt = count_stmt.where(StockItem.status == status_filter)
     total_stock = int((await session.execute(count_stmt)).scalar() or 0)
@@ -685,7 +689,7 @@ async def admin_stock_page(
     pager = _paginate(page, total_stock, per_page)
     stock_rows = await list_stock_items(
         session,
-        product_id=product_id,
+        product_id=parsed_product_id,
         status=status_filter,
         limit=pager["per_page"],
         offset=pager["offset"],
@@ -705,7 +709,7 @@ async def admin_stock_page(
             total_stock=total_stock,
             pager=pager,
             prod_name_map=prod_name_map,
-            selected_product_id=product_id,
+            selected_product_id=parsed_product_id,
             selected_status=status,
         ),
     )
