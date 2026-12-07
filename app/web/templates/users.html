@@ -1,73 +1,219 @@
 {% extends "base.html" %}
-{% block title %}Khách hàng{% endblock %}
-{% block heading %}Quản lý Khách hàng ({{ total }}){% endblock %}
-{% block subheading %}Tra cứu khách hàng, điều chỉnh số dư ví (+ / -) và khóa tài khoản vi phạm{% endblock %}
+{% block title %}{{ tr('web_users_title') }}{% endblock %}
+{% block heading %}{{ tr('web_users_heading', total=total) }}{% endblock %}
+{% block subheading %}{{ tr('web_users_sub') }}{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost btn-sm" href="/admin/export/users.csv?q={{ search_q | urlencode }}">
+    {{ tr('web_btn_export_csv') }}
+  </a>
+{% endblock %}
 
 {% block content %}
+{% if inspected_detail %}
+  {% set iu = inspected_detail.user %}
+  <div class="card detail-highlight-card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">{{ tr('web_users_modal_title') }} — #{{ iu.id }} {{ iu.full_name }}</div>
+        <div class="muted-sm">
+          TG: <code>{{ iu.tg_id }}</code>
+          {% if iu.username %} • @{{ iu.username }}{% endif %}
+          • {{ iu.language | upper }}
+        </div>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="/admin/users">{{ tr('web_btn_close') }}</a>
+    </div>
+
+    <div class="mini-stats-grid">
+      <div class="mini-stat">
+        <div class="mini-stat-label">{{ tr('web_users_col_wallet_pts') }}</div>
+        <div class="mini-stat-val delta-pos">{{ iu.balance | vnd(web_lang) }}</div>
+        <div class="muted-sm">🌟 {{ iu.points }} {{ tr('web_points_unit') }}</div>
+      </div>
+      <div class="mini-stat">
+        <div class="mini-stat-label">{{ tr('web_users_referrals') }}</div>
+        <div class="mini-stat-val">{{ inspected_detail.referral_count }}</div>
+        <div class="muted-sm">{{ tr('web_users_lbl_earned_pts') }} {{ iu.total_points_earned }}</div>
+      </div>
+      <div class="mini-stat">
+        <div class="mini-stat-label">{{ tr('web_orders_title') }}</div>
+        <div class="mini-stat-val">{{ inspected_detail.orders_count }}</div>
+        <div class="muted-sm">{{ tr('web_users_lbl_spent') }} {{ iu.total_spent | vnd(web_lang) }}</div>
+      </div>
+      <div class="mini-stat">
+        <div class="mini-stat-label">{{ tr('web_users_lbl_dep') }}</div>
+        <div class="mini-stat-val">{{ iu.total_deposited | vnd(web_lang) }}</div>
+        <div class="muted-sm">{{ iu.created_at }}</div>
+      </div>
+    </div>
+
+    <div class="grid-equal" style="margin-top:14px;margin-bottom:0;">
+      <div>
+        <div class="card-title" style="margin-bottom:8px;">{{ tr('web_users_recent_orders') }}</div>
+        {% for o in inspected_detail.recent_orders %}
+          <div class="compact-row">
+            <span><code>{{ o.order_code }}</code> — {{ o.status | badge(web_lang) }}</span>
+            <strong>{{ o.total_amount | vnd(web_lang) }}</strong>
+          </div>
+        {% else %}
+          <div class="muted-sm">{{ tr('web_users_no_data') }}</div>
+        {% endfor %}
+      </div>
+      <div>
+        <div class="card-title" style="margin-bottom:8px;">{{ tr('web_users_recent_wallet') }}</div>
+        {% for tx in inspected_detail.wallet_transactions %}
+          <div class="compact-row">
+            <span><span class="pill pill-gray">{{ tx.tx_type }}</span> {{ tx.description }}</span>
+            <strong class="{% if tx.amount > 0 %}delta-pos{% else %}delta-neg{% endif %}">{{ '+' if tx.amount > 0 else '' }}{{ tx.amount | vnd(web_lang) }}</strong>
+          </div>
+        {% else %}
+          <div class="muted-sm">{{ tr('web_users_no_data') }}</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div style="margin-top:14px;">
+      <div class="card-title" style="margin-bottom:8px;">{{ tr('web_users_recent_points') }}</div>
+      {% for ptx in inspected_detail.point_transactions %}
+        <div class="compact-row">
+          <span><span class="pill pill-amber">{{ ptx.tx_type }}</span> {{ ptx.description }}</span>
+          <strong class="{% if ptx.points > 0 %}delta-pos{% else %}delta-neg{% endif %}">{{ '+' if ptx.points > 0 else '' }}{{ ptx.points }} {{ tr('web_points_unit') }}</strong>
+        </div>
+      {% else %}
+        <div class="muted-sm">{{ tr('web_users_no_data') }}</div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
 <div class="card">
   <form method="get" action="/admin/users" class="inline-form" style="margin-bottom:14px;">
-    <input name="q" value="{{ search_q }}" placeholder="Tìm tên, @username, Telegram ID..." style="max-width:280px;">
-    <button class="btn btn-primary btn-sm" type="submit">🔎 Tìm</button>
+    <input name="q" value="{{ search_q }}" placeholder="{{ tr('web_users_search_ph') }}" style="max-width:280px;">
+    <button class="btn btn-primary btn-sm" type="submit">{{ tr('web_btn_search') }}</button>
+    {% if search_q %}
+      <a class="btn btn-ghost btn-sm" href="/admin/users">{{ tr('web_btn_reset') }}</a>
+    {% endif %}
   </form>
 
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th>ID / TG</th><th>Khách hàng</th><th>Ví / Điểm thưởng</th><th>Thống kê</th><th>Trạng thái</th><th>Điều chỉnh Ví / Điểm</th><th>Khóa</th></tr>
+        <tr>
+          <th>{{ tr('web_users_col_id_tg') }}</th>
+          <th>{{ tr('web_col_customer') }}</th>
+          <th>{{ tr('web_users_col_wallet_pts') }}</th>
+          <th>{{ tr('web_users_col_stats') }}</th>
+          <th>{{ tr('web_col_status') }}</th>
+          <th>{{ tr('web_users_col_adjust') }}</th>
+          <th>{{ tr('web_users_col_access') }}</th>
+        </tr>
       </thead>
       <tbody>
       {% for u in users %}
         <tr>
           <td>
             <strong>#{{ u.id }}</strong>
-            <div style="font-size:11px;color:var(--text-muted)">TG: {{ u.tg_id }}</div>
+            <div class="muted-sm">TG: {{ u.tg_id }}</div>
           </td>
           <td>
             <strong>{{ u.full_name }}</strong>
-            {% if u.username %}<div style="font-size:12px;color:var(--accent)">@{{ u.username }}</div>{% endif %}
+            {% if u.username %}<div class="accent-sm">@{{ u.username }}</div>{% endif %}
           </td>
           <td>
-            <strong style="color:#86efac">{{ u.balance | vnd }}</strong>
-            <div style="font-size:12px;color:#fcd34d">🌟 {{ u.points }} điểm</div>
+            <strong class="delta-pos">{{ u.balance | vnd(web_lang) }}</strong>
+            <div class="points-sm">🌟 {{ u.points }} {{ tr('web_points_unit') }}</div>
           </td>
           <td>
-            Nạp: {{ u.total_deposited | vnd }}<br>
-            Chi: {{ u.total_spent | vnd }} • Tích: {{ u.total_points_earned }}đ
+            {{ tr('web_users_lbl_dep') }} {{ u.total_deposited | vnd(web_lang) }}<br>
+            {{ tr('web_users_lbl_spent') }} {{ u.total_spent | vnd(web_lang) }} • {{ tr('web_users_lbl_earned_pts') }} {{ u.total_points_earned }}
           </td>
           <td>
             <span class="pill {% if u.is_banned %}pill-red{% else %}pill-green{% endif %}">
-              {{ 'Bị khóa' if u.is_banned else 'Hoạt động' }}
+              {{ tr('web_users_banned') if u.is_banned else tr('web_status_active') }}
             </span>
           </td>
           <td>
             <form method="post" action="/admin/users/{{ u.id }}/balance" class="inline-form" style="margin-bottom:6px;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="number" name="delta" required placeholder="+50000 VNĐ" style="width:115px;">
-              <input name="reason" placeholder="Lý do ví..." style="width:115px;">
-              <button class="btn btn-primary btn-sm" type="submit">Ví</button>
+              <input type="number" name="delta" required placeholder="{{ tr('web_users_bal_ph') }}" style="width:115px;">
+              <input name="reason" placeholder="{{ tr('web_users_bal_reason_ph') }}" style="width:120px;">
+              <button class="btn btn-primary btn-sm" type="submit">{{ tr('web_users_btn_wallet') }}</button>
             </form>
             <form method="post" action="/admin/users/{{ u.id }}/points" class="inline-form">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="number" name="delta" required placeholder="+10 / -5 điểm" style="width:115px;">
-              <input name="reason" placeholder="Lý do điểm..." style="width:115px;">
-              <button class="btn btn-ghost btn-sm" type="submit">Điểm</button>
+              <input type="number" name="delta" required placeholder="{{ tr('web_users_pts_ph') }}" style="width:115px;">
+              <input name="reason" placeholder="{{ tr('web_users_pts_reason_ph') }}" style="width:120px;">
+              <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_users_btn_points') }}</button>
             </form>
           </td>
           <td>
-            <form method="post" action="/admin/users/{{ u.id }}/ban">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="is_banned" value="{{ '0' if u.is_banned else '1' }}">
-              <button class="btn {% if u.is_banned %}btn-success{% else %}btn-danger{% endif %} btn-sm" type="submit">
-                {{ 'Mở khóa' if u.is_banned else 'Khóa' }}
+            <div class="inline-form">
+              <button type="button" class="btn btn-ghost btn-sm" data-user-detail="{{ u.id }}">
+                {{ tr('web_users_btn_detail') }}
               </button>
-            </form>
+              <form method="post" action="/admin/users/{{ u.id }}/ban">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="is_banned" value="{{ '0' if u.is_banned else '1' }}">
+                <button class="btn {% if u.is_banned %}btn-success{% else %}btn-danger{% endif %} btn-sm" type="submit">
+                  {{ tr('web_users_btn_unban') if u.is_banned else tr('web_users_btn_ban') }}
+                </button>
+              </form>
+            </div>
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="7" style="color:var(--text-muted)">Chưa có khách hàng nào.</td></tr>
+        <tr><td colspan="7" class="muted">{{ tr('web_users_empty') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
+  </div>
+
+  {% if pager and pager.total_pages > 1 %}
+    {% set qs_q = '&q=' ~ (search_q | urlencode) %}
+    <div class="pagination">
+      <span class="page-info">{{ tr('web_pager_info', page=pager.page, total_pages=pager.total_pages, total=pager.total) }}</span>
+      <div class="page-links">
+        {% if pager.has_prev %}
+          <a class="btn btn-ghost btn-sm" href="/admin/users?page={{ pager.prev_page }}{{ qs_q }}">{{ tr('web_pager_prev') }}</a>
+        {% endif %}
+        {% for pnum in pager.pages %}
+          {% if pnum is none %}
+            <span class="page-ellipsis">…</span>
+          {% else %}
+            <a class="btn {% if pnum == pager.page %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/users?page={{ pnum }}{{ qs_q }}">{{ pnum }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if pager.has_next %}
+          <a class="btn btn-ghost btn-sm" href="/admin/users?page={{ pager.next_page }}{{ qs_q }}">{{ tr('web_pager_next') }}</a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<!-- User Detail Modal (loaded dynamically via GET /admin/api/users/{uid}) -->
+<div class="modal-backdrop" id="userDetailModal" role="dialog" aria-modal="true" aria-labelledby="userDetailTitle" hidden>
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h2 class="modal-title" id="userDetailTitle">{{ tr('web_users_modal_title') }}</h2>
+      <button type="button" class="modal-close" data-modal-close aria-label="{{ tr('web_btn_close') }}">×</button>
+    </div>
+    <div class="modal-body" id="userDetailBody"
+         data-lbl-loading="{{ tr('web_loading') }}"
+         data-lbl-wallet="{{ tr('web_users_col_wallet_pts') }}"
+         data-lbl-refs="{{ tr('web_users_referrals') }}"
+         data-lbl-orders="{{ tr('web_users_recent_orders') }}"
+         data-lbl-wallet-tx="{{ tr('web_users_recent_wallet') }}"
+         data-lbl-point-tx="{{ tr('web_users_recent_points') }}"
+         data-lbl-empty="{{ tr('web_users_no_data') }}"
+         data-lbl-pts-unit="{{ tr('web_points_unit') }}"
+         data-lbl-dep="{{ tr('web_users_lbl_dep') }}"
+         data-lbl-spent="{{ tr('web_users_lbl_spent') }}">
+    </div>
+    <div class="modal-footer">
+      <a id="userDetailFullLink" class="btn btn-ghost btn-sm" href="/admin/users">{{ tr('web_btn_view_all') }}</a>
+      <button type="button" class="btn btn-primary btn-sm" data-modal-close>{{ tr('web_btn_close') }}</button>
+    </div>
   </div>
 </div>
 {% endblock %}

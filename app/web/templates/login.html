@@ -3,40 +3,42 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ tr('web_login_title') }} — Bot Shop</title>
+  <title>{{ tr('web_login_title') }} — {{ tr('web_login_brand') }}</title>
   <link rel="stylesheet" href="/static/css/admin.css">
 </head>
-<body>
+<body data-lang="{{ web_lang or 'vi' }}">
 <div class="login-wrap">
   <div class="login-card">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;gap:10px;">
-      <div style="display:flex;align-items:center;gap:12px;">
+    <div class="login-header">
+      <div class="login-brand">
         <div class="brand-icon">⚡</div>
         <div>
-          <div style="font-size:18px;font-weight:800;">Shop Admin Panel</div>
-          <div style="font-size:12px;color:var(--text-muted);">{{ tr('web_login_sub') }}</div>
+          <div class="login-brand-title">{{ tr('web_login_brand') }}</div>
+          <div class="login-brand-sub">{{ tr('web_login_sub') }}</div>
         </div>
       </div>
-      <div style="display:flex;gap:4px;">
+      <div class="inline-form">
         <a class="btn {% if web_lang != 'en' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/lang/vi">VI</a>
         <a class="btn {% if web_lang == 'en' %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/lang/en">EN</a>
       </div>
     </div>
 
     {% if error %}
-      <div class="alert alert-err">{{ error }}</div>
+      <div class="alert alert-err" role="alert">
+        <span>{{ error }}</span>
+      </div>
     {% endif %}
 
     <form method="post" action="/admin/login">
       <div class="field">
-        <label>{{ tr('web_login_user') }}</label>
-        <input type="text" name="username" required autofocus placeholder="admin">
+        <label for="loginUsername">{{ tr('web_login_user') }}</label>
+        <input id="loginUsername" type="text" name="username" required autofocus autocomplete="username" placeholder="admin">
       </div>
       <div class="field">
-        <label>{{ tr('web_login_pass') }}</label>
-        <input type="password" name="password" required placeholder="••••••••">
+        <label for="loginPassword">{{ tr('web_login_pass') }}</label>
+        <input id="loginPassword" type="password" name="password" required autocomplete="current-password" placeholder="••••••••">
       </div>
-      <button type="submit" class="btn btn-primary" style="width:100%;margin-top:8px;padding:11px;">
+      <button type="submit" class="btn btn-primary btn-block btn-lg">
         {{ tr('web_login_btn') }}
       </button>
     </form>
