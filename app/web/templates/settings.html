@@ -1,146 +1,213 @@
 {% extends "base.html" %}
-{% block title %}Cài đặt & Broadcast{% endblock %}
-{% block heading %}Cài đặt Shop, Thanh toán & Broadcast{% endblock %}
-{% block subheading %}Chỉnh sửa thông tin cửa hàng, tài khoản VietQR và phát thông báo hàng loạt không cần khởi động lại VPS{% endblock %}
+{% block title %}{{ tr('web_settings_title') }}{% endblock %}
+{% block heading %}{{ tr('web_settings_heading') }}{% endblock %}
+{% block subheading %}{{ tr('web_settings_sub') }}{% endblock %}
 
 {% block content %}
 <div class="grid-2">
   <div class="card">
-    <div class="card-header"><div class="card-title">⚙️ Cấu hình Shop & VietQR</div></div>
+    <div class="card-header"><div class="card-title">{{ tr('web_settings_shop_card') }}</div></div>
     <form method="post" action="/admin/settings">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <div class="field">
-          <label>Tên cửa hàng</label>
+          <label>{{ tr('web_settings_shop_name') }}</label>
           <input name="shop_name" value="{{ s.shop_name }}" required>
         </div>
         <div class="field">
-          <label>Username hỗ trợ (không có @)</label>
+          <label>{{ tr('web_settings_support_user') }}</label>
           <input name="support_username" value="{{ s.support_username }}">
         </div>
       </div>
 
       <div class="field">
-        <label>Lời chào /start (hỗ trợ HTML & biến {shop_name})</label>
+        <label>{{ tr('web_settings_welcome') }}</label>
         <textarea name="welcome_message">{{ s.welcome_message }}</textarea>
       </div>
 
       <div class="field">
-        <label>Banner thông báo nổi bật (để trống nếu tắt)</label>
-        <input name="announcement_banner" value="{{ s.announcement_banner }}" placeholder="VD: Khuyến mãi giảm 15% nhập mã SALE15!">
+        <label>{{ tr('web_settings_banner') }}</label>
+        <input name="announcement_banner" value="{{ s.announcement_banner }}" placeholder="{{ tr('web_settings_banner_ph') }}">
       </div>
 
       <div class="form-grid">
         <div class="field">
-          <label>Mã Ngân hàng VietQR (MB, VCB, TCB, ACB...)</label>
+          <label>{{ tr('web_settings_bank_id') }}</label>
           <input name="bank_id" value="{{ s.bank_id }}">
         </div>
         <div class="field">
-          <label>Số tài khoản nhận tiền</label>
+          <label>{{ tr('web_settings_bank_no') }}</label>
           <input name="bank_account_no" value="{{ s.bank_account_no }}">
         </div>
         <div class="field">
-          <label>Tên chủ tài khoản</label>
+          <label>{{ tr('web_settings_bank_name') }}</label>
           <input name="bank_account_name" value="{{ s.bank_account_name }}">
         </div>
       </div>
 
       <div class="form-grid">
         <div class="field">
-          <label>Tiền tố nội dung CK (VD: NAP)</label>
+          <label>{{ tr('web_settings_prefix') }}</label>
           <input name="payment_prefix" value="{{ s.payment_prefix }}">
         </div>
         <div class="field">
-          <label>Nạp tối thiểu (VNĐ)</label>
+          <label>{{ tr('web_settings_min_dep') }}</label>
           <input type="number" name="min_deposit_amount" value="{{ s.min_deposit_amount }}">
         </div>
       </div>
 
       <div class="form-grid">
         <div class="field">
-          <label>🌟 Điểm thưởng mời /start (0 = tắt)</label>
+          <label>{{ tr('web_settings_ref_signup') }}</label>
           <input type="number" name="referral_signup_points" value="{{ s.referral_signup_points }}" min="0">
         </div>
         <div class="field">
-          <label>🛍️ Mỗi X VNĐ đơn F1 = +1 điểm (0 = tắt)</label>
+          <label>{{ tr('web_settings_ref_order') }}</label>
           <input type="number" name="referral_order_vnd_per_point" value="{{ s.referral_order_vnd_per_point }}" min="0">
         </div>
         <div class="field">
-          <label>💱 Quy đổi: 1 điểm = ? VNĐ</label>
+          <label>{{ tr('web_settings_pt_rate') }}</label>
           <input type="number" name="point_to_vnd_rate" value="{{ s.point_to_vnd_rate }}" min="1">
         </div>
         <div class="field">
-          <label>🎯 Số điểm tối thiểu để đổi Ví</label>
+          <label>{{ tr('web_settings_min_redeem') }}</label>
           <input type="number" name="min_redeem_points" value="{{ s.min_redeem_points }}" min="1">
         </div>
       </div>
 
       <div class="form-grid">
         <div class="field">
-          <label>Kênh bắt buộc tham gia (VD: @mychannel, trống = tắt)</label>
+          <label>{{ tr('web_settings_force_sub') }}</label>
           <input name="force_sub_channel" value="{{ s.force_sub_channel }}">
         </div>
         <div class="field">
-          <label>Chế độ bảo trì (Admin vẫn vào được)</label>
+          <label>{{ tr('web_settings_maint') }}</label>
           <select name="maintenance_mode">
-            <option value="0" {% if s.maintenance_mode != '1' %}selected{% endif %}>🟢 Đang hoạt động</option>
-            <option value="1" {% if s.maintenance_mode == '1' %}selected{% endif %}>🔧 Bật bảo trì</option>
+            <option value="0" {% if s.maintenance_mode != '1' %}selected{% endif %}>{{ tr('web_settings_maint_off') }}</option>
+            <option value="1" {% if s.maintenance_mode == '1' %}selected{% endif %}>{{ tr('web_settings_maint_on') }}</option>
           </select>
         </div>
       </div>
 
-      <button class="btn btn-primary" type="submit">💾 Lưu cấu hình</button>
+      <button class="btn btn-primary" type="submit">{{ tr('web_settings_save_btn') }}</button>
     </form>
   </div>
 
   <div>
+    <!-- Operational Health Panel -->
     <div class="card">
-      <div class="card-header"><div class="card-title">🔗 Webhook Thanh toán tự động</div></div>
-      <p style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">
-        Dán URL tương ứng vào cổng thanh toán của bạn và cấu hình khóa bí mật trong file <code>.env</code> trên VPS:
-      </p>
+      <div class="card-header">
+        <div class="card-title">{{ tr('web_health_title') }}</div>
+        <span class="pill {% if sys_health.bot_connected %}pill-green{% else %}pill-amber{% endif %}">
+          {{ tr('web_health_bot_active') if sys_health.bot_connected else tr('web_health_bot_skipped') }}
+        </span>
+      </div>
 
-      <div class="field">
-        <label>SePay Webhook {% if has_sepay %}<span class="pill pill-green">Đã cấu hình Key</span>{% else %}<span class="pill pill-gray">Chưa đặt Key</span>{% endif %}</label>
-        <div class="inline-form">
-          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/sepay</div>
-          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/sepay">Copy</button>
+      <div class="status-grid">
+        <div class="status-item">
+          <div class="status-label">{{ tr('web_health_bot') }}</div>
+          <div class="status-val">{{ tr('web_health_bot_active') if sys_health.bot_connected else tr('web_health_bot_skipped') }}</div>
+        </div>
+        <div class="status-item">
+          <div class="status-label">{{ tr('web_health_mode') }}</div>
+          <div class="status-val"><code>{{ sys_health.bot_mode | upper }}</code></div>
+        </div>
+        <div class="status-item">
+          <div class="status-label">{{ tr('web_health_db') }}</div>
+          <div class="status-val"><strong>{{ sys_health.db_type }}</strong></div>
+        </div>
+        <div class="status-item">
+          <div class="status-label">{{ tr('web_health_admins') }}</div>
+          <div class="status-val"><strong>{{ sys_health.admin_ids_count }}</strong></div>
         </div>
       </div>
 
-      <div class="field">
-        <label>PayOS Webhook {% if has_payos %}<span class="pill pill-green">Đã cấu hình Checksum</span>{% else %}<span class="pill pill-gray">Chưa đặt Key</span>{% endif %}</label>
-        <div class="inline-form">
-          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/payos</div>
-          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/payos">Copy</button>
+      <div class="section-divider">
+        <div class="muted-sm" style="margin-bottom:8px;">{{ tr('web_health_records') }}</div>
+        <div class="record-pills">
+          <span class="pill pill-gray">{{ tr('web_health_rec_users') }}: <strong>{{ sys_health.records.users }}</strong></span>
+          <span class="pill pill-gray">{{ tr('web_health_rec_products') }}: <strong>{{ sys_health.records.products }}</strong></span>
+          <span class="pill pill-blue">{{ tr('web_health_rec_stock') }}: <strong>{{ sys_health.records.stock_available }}</strong></span>
+          <span class="pill pill-green">{{ tr('web_health_rec_orders') }}: <strong>{{ sys_health.records.orders }}</strong></span>
+          <span class="pill pill-amber">{{ tr('web_health_rec_deposits') }}: <strong>{{ sys_health.records.deposits }}</strong></span>
+          <span class="pill pill-gray">{{ tr('web_health_rec_tickets') }}: <strong>{{ sys_health.records.tickets }}</strong></span>
         </div>
       </div>
 
-      <div class="field">
-        <label>Casso Webhook {% if has_casso %}<span class="pill pill-green">Đã cấu hình Token</span>{% else %}<span class="pill pill-gray">Chưa đặt Token</span>{% endif %}</label>
-        <div class="inline-form">
-          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/casso</div>
-          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/casso">Copy</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-header"><div class="card-title">📣 Broadcast tới toàn bộ khách</div></div>
-      <form method="post" action="/admin/broadcast" onsubmit="return confirm('Gửi tin nhắn này tới TẤT CẢ khách hàng trên Telegram?')">
+      <form method="post" action="/admin/settings/test-notify" style="margin-top:14px;">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="field">
-          <label>Nội dung thông báo (hỗ trợ HTML: &lt;b&gt;, &lt;i&gt;, &lt;code&gt;)</label>
-          <textarea name="message_html" required placeholder="🔥 <b>FLASH SALE HÔM NAY!</b>&#10;Nhập mã <code>SALE20</code> giảm ngay 20%..."></textarea>
-        </div>
-        <button class="btn btn-primary" type="submit">📣 Gửi Broadcast ngay</button>
+        <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_health_test_notify_btn') }}</button>
       </form>
     </div>
 
     <div class="card">
-      <div class="card-header"><div class="card-title">💾 Sao lưu cơ sở dữ liệu</div></div>
+      <div class="card-header"><div class="card-title">{{ tr('web_webhooks_title') }}</div></div>
+      <p class="muted-sm" style="margin-bottom:10px;">
+        {{ tr('web_webhooks_desc') }}
+      </p>
+
+      <div class="field">
+        <label>
+          SePay Webhook
+          {% if has_sepay %}
+            <span class="pill pill-green">{{ tr('web_wh_key_set') }}</span>
+          {% else %}
+            <span class="pill pill-gray">{{ tr('web_wh_key_missing') }}</span>
+          {% endif %}
+        </label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/sepay</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/sepay">{{ tr('web_btn_copy') }}</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>
+          PayOS Webhook
+          {% if has_payos %}
+            <span class="pill pill-green">{{ tr('web_wh_checksum_set') }}</span>
+          {% else %}
+            <span class="pill pill-gray">{{ tr('web_wh_key_missing') }}</span>
+          {% endif %}
+        </label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/payos</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/payos">{{ tr('web_btn_copy') }}</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>
+          Casso Webhook
+          {% if has_casso %}
+            <span class="pill pill-green">{{ tr('web_wh_token_set') }}</span>
+          {% else %}
+            <span class="pill pill-gray">{{ tr('web_wh_token_missing') }}</span>
+          {% endif %}
+        </label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ base_url }}/webhooks/casso</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ base_url }}/webhooks/casso">{{ tr('web_btn_copy') }}</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title">{{ tr('web_broadcast_title') }}</div></div>
+      <form method="post" action="/admin/broadcast" data-confirm="{{ tr('web_broadcast_confirm') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field">
+          <label>{{ tr('web_broadcast_label') }}</label>
+          <textarea name="message_html" required placeholder="{{ tr('web_broadcast_ph') }}"></textarea>
+        </div>
+        <button class="btn btn-primary" type="submit">{{ tr('web_broadcast_btn') }}</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title">{{ tr('web_backup_title') }}</div></div>
       {% if is_sqlite %}
-        <a class="btn btn-success" href="/admin/backup">⬇️ Tải file shop_backup.db (WAL-safe)</a>
+        <a class="btn btn-success" href="/admin/backup">{{ tr('web_backup_dl_btn') }}</a>
       {% else %}
         <div class="code-box">docker compose exec postgres pg_dump -U shopuser shopdb &gt; backup.sql</div>
       {% endif %}

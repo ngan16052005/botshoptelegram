@@ -1,52 +1,81 @@
 {% extends "base.html" %}
-{% block title %}Sản phẩm & Danh mục{% endblock %}
-{% block heading %}Sản phẩm & Danh mục{% endblock %}
-{% block subheading %}Quản lý cả sản phẩm số giao tự động (có kho) lẫn dịch vụ / đơn đặt xử lý thủ công{% endblock %}
+{% block title %}{{ tr('web_prod_title') }}{% endblock %}
+{% block heading %}{{ tr('web_prod_title') }}{% endblock %}
+{% block subheading %}{{ tr('web_prod_sub') }}{% endblock %}
 
 {% block content %}
 <div class="grid-equal">
   <div class="card">
-    <div class="card-header"><div class="card-title">📂 Thêm danh mục mới</div></div>
+    <div class="card-header"><div class="card-title">{{ tr('web_cat_add_title') }}</div></div>
     <form method="post" action="/admin/categories/create">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <div class="field">
-          <label>Icon Emoji</label>
+          <label>{{ tr('web_cat_emoji') }}</label>
           <input name="emoji" value="🔑" maxlength="8">
         </div>
         <div class="field">
-          <label>Tên danh mục</label>
-          <input name="name" required placeholder="VD: Tài khoản AI & Key">
+          <label>{{ tr('web_cat_name') }}</label>
+          <input name="name" required placeholder="{{ tr('web_cat_name_ph') }}">
         </div>
         <div class="field">
-          <label>Thứ tự</label>
+          <label>{{ tr('web_cat_sort') }}</label>
           <input type="number" name="sort_order" value="0">
         </div>
       </div>
       <div class="field">
-        <label>Mô tả ngắn</label>
-        <input name="description" placeholder="Giao tự động 24/7...">
+        <label>{{ tr('web_cat_desc') }}</label>
+        <input name="description" placeholder="{{ tr('web_cat_desc_ph') }}">
       </div>
-      <button class="btn btn-primary" type="submit">➕ Tạo danh mục</button>
+      <button class="btn btn-primary" type="submit">{{ tr('web_cat_create_btn') }}</button>
     </form>
 
     <div style="margin-top:16px;" class="table-wrap">
       <table>
-        <thead><tr><th>Danh mục</th><th>Số SP</th><th></th></tr></thead>
+        <thead>
+          <tr>
+            <th>{{ tr('web_cat_col_name') }}</th>
+            <th>{{ tr('web_cat_col_count') }}</th>
+            <th>{{ tr('web_col_status') }}</th>
+            <th>{{ tr('web_col_actions') }}</th>
+          </tr>
+        </thead>
         <tbody>
         {% for cat, cnt in categories %}
           <tr>
-            <td>{{ cat.emoji }} <strong>{{ cat.name }}</strong></td>
-            <td>{{ cnt }}</td>
             <td>
-              <form method="post" action="/admin/categories/{{ cat.id }}/delete" onsubmit="return confirm('Xóa danh mục và toàn bộ sản phẩm bên trong?')">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
-              </form>
+              {{ cat.emoji }} <strong>{{ cat.name }}</strong>
+              {% if cat.description %}
+                <div class="muted-sm">{{ cat.description }}</div>
+              {% endif %}
+            </td>
+            <td>{{ cnt }} <span class="muted-sm">(#{{ cat.sort_order }})</span></td>
+            <td>
+              <span class="pill {% if cat.is_active %}pill-green{% else %}pill-gray{% endif %}">
+                {{ tr('web_status_active') if cat.is_active else tr('web_status_hidden') }}
+              </span>
+            </td>
+            <td>
+              <div class="inline-form">
+                <button class="btn btn-ghost btn-sm" type="button"
+                        data-edit-category
+                        data-id="{{ cat.id }}"
+                        data-name="{{ cat.name }}"
+                        data-emoji="{{ cat.emoji }}"
+                        data-description="{{ cat.description or '' }}"
+                        data-sort-order="{{ cat.sort_order }}"
+                        data-active="{{ '1' if cat.is_active else '0' }}">
+                  {{ tr('web_btn_edit') }}
+                </button>
+                <form method="post" action="/admin/categories/{{ cat.id }}/delete" data-confirm="{{ tr('web_cat_confirm_delete') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button class="btn btn-danger btn-sm" type="submit">{{ tr('web_btn_delete') }}</button>
+                </form>
+              </div>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="3" style="color:var(--text-muted)">Chưa có danh mục nào.</td></tr>
+          <tr><td colspan="4" class="muted">{{ tr('web_cat_empty') }}</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -54,12 +83,12 @@
   </div>
 
   <div class="card">
-    <div class="card-header"><div class="card-title">📦 Thêm sản phẩm mới</div></div>
+    <div class="card-header"><div class="card-title">{{ tr('web_prod_add_title') }}</div></div>
     <form method="post" action="/admin/products/create">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-grid">
         <div class="field">
-          <label>Danh mục</label>
+          <label>{{ tr('web_prod_category') }}</label>
           <select name="category_id" required>
             {% for cat, _ in categories %}
               <option value="{{ cat.id }}">{{ cat.emoji }} {{ cat.name }}</option>
@@ -67,110 +96,294 @@
           </select>
         </div>
         <div class="field">
-          <label>Hình thức giao hàng</label>
+          <label>{{ tr('web_prod_delivery_type') }}</label>
           <select name="product_type">
-            <option value="digital_auto">⚡ Sản phẩm số giao tự động</option>
-            <option value="manual_service">🛠️ Dịch vụ / Giao thủ công</option>
+            <option value="digital_auto">{{ tr('web_prod_type_digital') }}</option>
+            <option value="manual_service">{{ tr('web_prod_type_manual') }}</option>
           </select>
         </div>
       </div>
       <div class="field">
-        <label>Tên sản phẩm</label>
-        <input name="name" required placeholder="VD: ChatGPT Plus 1 tháng / Tăng 1000 Follow">
+        <label>{{ tr('web_prod_name') }}</label>
+        <input name="name" required placeholder="{{ tr('web_prod_name_ph') }}">
       </div>
       <div class="form-grid">
         <div class="field">
-          <label>Giá bán (VNĐ)</label>
+          <label>{{ tr('web_prod_price') }}</label>
           <input type="number" name="price" required min="0" placeholder="50000">
         </div>
         <div class="field">
-          <label>Giá gốc gạch ngang (tùy chọn)</label>
+          <label>{{ tr('web_prod_orig_price') }}</label>
           <input type="number" name="original_price" min="0" placeholder="79000">
+        </div>
+        <div class="field">
+          <label>{{ tr('web_prod_min_qty') }}</label>
+          <input type="number" name="min_qty" value="1" min="1">
+        </div>
+        <div class="field">
+          <label>{{ tr('web_prod_max_qty') }}</label>
+          <input type="number" name="max_qty" value="50" min="1">
         </div>
       </div>
       <div class="field">
-        <label>Mô tả sản phẩm</label>
-        <textarea name="description" placeholder="Thông tin chi tiết, hướng dẫn sử dụng..."></textarea>
+        <label>{{ tr('web_prod_desc') }}</label>
+        <textarea name="description" placeholder="{{ tr('web_prod_desc_ph') }}"></textarea>
       </div>
       <div class="form-grid">
         <div class="field">
-          <label>Câu nhắc nhập thông tin (nếu là Dịch vụ / Thủ công)</label>
-          <input name="input_prompt" placeholder="VD: Nhập email cần nâng cấp hoặc SĐT & địa chỉ">
+          <label>{{ tr('web_prod_input_prompt') }}</label>
+          <input name="input_prompt" placeholder="{{ tr('web_prod_input_prompt_ph') }}">
         </div>
         <div class="field">
-          <label>Ghi chú bảo hành</label>
-          <input name="warranty_note" placeholder="VD: Bảo hành full thời gian sử dụng">
+          <label>{{ tr('web_prod_warranty') }}</label>
+          <input name="warranty_note" placeholder="{{ tr('web_prod_warranty_ph') }}">
         </div>
       </div>
       <div class="field">
-        <label>Link ảnh minh họa / Telegram file_id (tùy chọn)</label>
+        <label>{{ tr('web_prod_image') }}</label>
         <input name="image_url" placeholder="https://...">
       </div>
-      <button class="btn btn-primary" type="submit">➕ Thêm sản phẩm</button>
+      <button class="btn btn-primary" type="submit">{{ tr('web_prod_create_btn') }}</button>
     </form>
   </div>
 </div>
 
 <div class="card">
   <div class="card-header">
-    <div class="card-title">📋 Danh sách sản phẩm ({{ products | length }})</div>
+    <div class="card-title">
+      {{ tr('web_prod_list_title') }} (<span id="prodVisibleCount">{{ products | length }}</span>/{{ products | length }})
+    </div>
+    <div class="filter-bar">
+      <input id="prodSearch" type="search" placeholder="{{ tr('web_prod_search_ph') }}" style="min-width:200px;width:auto;">
+      <select id="prodCatFilter" style="width:auto;">
+        <option value="">{{ tr('web_prod_all_cats') }}</option>
+        {% for cat, _ in categories %}
+          <option value="{{ cat.id }}">{{ cat.emoji }} {{ cat.name }}</option>
+        {% endfor %}
+      </select>
+      <select id="prodTypeFilter" style="width:auto;">
+        <option value="">{{ tr('web_prod_all_types') }}</option>
+        <option value="digital_auto">{{ tr('web_prod_pill_auto') }}</option>
+        <option value="manual_service">{{ tr('web_prod_pill_manual') }}</option>
+      </select>
+    </div>
   </div>
   <div class="table-wrap">
-    <table>
+    <table id="productsTable">
       <thead>
         <tr>
-          <th>ID</th><th>Sản phẩm</th><th>Loại</th><th>Giá</th><th>Kho / Đã bán</th><th>Trạng thái</th><th>Thao tác</th>
+          <th>{{ tr('web_col_id') }}</th>
+          <th>{{ tr('web_dash_col_product') }}</th>
+          <th>{{ tr('web_col_type') }}</th>
+          <th>{{ tr('web_prod_col_price') }}</th>
+          <th>{{ tr('web_prod_col_stock_sold') }}</th>
+          <th>{{ tr('web_col_status') }}</th>
+          <th>{{ tr('web_col_actions') }}</th>
         </tr>
       </thead>
       <tbody>
       {% for pws in products %}
         {% set p = pws.product %}
-        <tr>
+        <tr data-prod-row
+            data-cat-id="{{ p.category_id }}"
+            data-prod-type="{{ p.product_type }}"
+            data-search="{{ (p.name ~ ' ' ~ pws.category_name ~ ' ' ~ (p.description or '')) | lower }}">
           <td>#{{ p.id }}</td>
           <td>
             <strong>{{ p.name }}</strong>
-            <div style="font-size:12px;color:var(--text-muted)">{{ pws.category_emoji }} {{ pws.category_name }}</div>
+            <div class="muted-sm">{{ pws.category_emoji }} {{ pws.category_name }}</div>
           </td>
           <td>
             {% if pws.is_digital %}
-              <span class="pill pill-blue">⚡ Tự động</span>
+              <span class="pill pill-blue">{{ tr('web_prod_pill_auto') }}</span>
             {% else %}
-              <span class="pill pill-amber">🛠️ Thủ công</span>
+              <span class="pill pill-amber">{{ tr('web_prod_pill_manual') }}</span>
             {% endif %}
           </td>
-          <td><strong>{{ p.price | vnd }}</strong></td>
+          <td>
+            <strong>{{ p.price | vnd(web_lang) }}</strong>
+            {% if p.original_price %}
+              <div class="muted-sm"><s>{{ p.original_price | vnd(web_lang) }}</s></div>
+            {% endif %}
+          </td>
           <td>
             {% if pws.is_digital %}
-              Kho: <strong>{{ pws.available_stock }}</strong> •
+              {{ tr('web_prod_lbl_stock') }} <strong>{{ pws.available_stock }}</strong> •
             {% endif %}
-            Bán: {{ p.sold_count }}
+            {{ tr('web_prod_lbl_sold') }} {{ p.sold_count }}
           </td>
           <td>
             <span class="pill {% if p.is_active %}pill-green{% else %}pill-gray{% endif %}">
-              {{ 'Đang bán' if p.is_active else 'Đang ẩn' }}
+              {{ tr('web_prod_selling') if p.is_active else tr('web_prod_hidden') }}
             </span>
           </td>
           <td>
             <div class="inline-form">
+              <button class="btn btn-ghost btn-sm" type="button"
+                      data-edit-product
+                      data-id="{{ p.id }}"
+                      data-category-id="{{ p.category_id }}"
+                      data-name="{{ p.name }}"
+                      data-price="{{ p.price }}"
+                      data-original-price="{{ p.original_price if p.original_price is not none else '' }}"
+                      data-min-qty="{{ p.min_qty }}"
+                      data-max-qty="{{ p.max_qty }}"
+                      data-description="{{ p.description or '' }}"
+                      data-warranty-note="{{ p.warranty_note or '' }}"
+                      data-input-prompt="{{ p.input_prompt or '' }}"
+                      data-image-url="{{ p.image_url or '' }}"
+                      data-sort-order="{{ p.sort_order }}"
+                      data-active="{{ '1' if p.is_active else '0' }}">
+                {{ tr('web_btn_edit') }}
+              </button>
               {% if pws.is_digital %}
-                <a class="btn btn-primary btn-sm" href="/admin/stock?product_id={{ p.id }}">📥 Kho</a>
+                <a class="btn btn-primary btn-sm" href="/admin/stock?product_id={{ p.id }}">{{ tr('web_prod_btn_stock') }}</a>
               {% endif %}
               <form method="post" action="/admin/products/{{ p.id }}/toggle">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="btn btn-ghost btn-sm" type="submit">{{ 'Ẩn' if p.is_active else 'Hiện' }}</button>
+                <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_prod_btn_hide') if p.is_active else tr('web_prod_btn_show') }}</button>
               </form>
-              <form method="post" action="/admin/products/{{ p.id }}/delete" onsubmit="return confirm('Xóa sản phẩm này?')">
+              <form method="post" action="/admin/products/{{ p.id }}/delete" data-confirm="{{ tr('web_prod_confirm_delete') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="btn btn-danger btn-sm" type="submit">Xóa</button>
+                <button class="btn btn-danger btn-sm" type="submit">{{ tr('web_btn_delete') }}</button>
               </form>
             </div>
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="7" style="color:var(--text-muted)">Chưa có sản phẩm nào.</td></tr>
+        <tr><td colspan="7" class="muted">{{ tr('web_prod_empty') }}</td></tr>
       {% endfor %}
+      <tr id="prodFilterEmptyRow" hidden>
+        <td colspan="7" class="muted">{{ tr('web_prod_no_match') }}</td>
+      </tr>
       </tbody>
     </table>
+  </div>
+</div>
+
+<!-- Edit Category Modal -->
+<div class="modal-backdrop" id="editCategoryModal" role="dialog" aria-modal="true" aria-labelledby="editCategoryTitle" hidden>
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="editCategoryTitle">{{ tr('web_cat_edit_title') }}</h2>
+      <button type="button" class="modal-close" data-modal-close aria-label="{{ tr('web_btn_close') }}">×</button>
+    </div>
+    <form id="editCategoryForm" method="post" action="/admin/categories/0/update">
+      <div class="modal-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+          <div class="field">
+            <label>{{ tr('web_cat_emoji') }}</label>
+            <input id="editCatEmoji" name="emoji" maxlength="8" required>
+          </div>
+          <div class="field">
+            <label>{{ tr('web_cat_name') }}</label>
+            <input id="editCatName" name="name" required>
+          </div>
+          <div class="field">
+            <label>{{ tr('web_cat_sort') }}</label>
+            <input id="editCatSort" type="number" name="sort_order" value="0">
+          </div>
+          <div class="field">
+            <label>{{ tr('web_col_status') }}</label>
+            <select id="editCatActive" name="is_active">
+              <option value="1">{{ tr('web_status_active') }}</option>
+              <option value="0">{{ tr('web_status_hidden') }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>{{ tr('web_cat_desc') }}</label>
+          <textarea id="editCatDesc" name="description"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-modal-close>{{ tr('web_btn_cancel') }}</button>
+        <button type="submit" class="btn btn-primary">{{ tr('web_btn_save') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Product Modal -->
+<div class="modal-backdrop" id="editProductModal" role="dialog" aria-modal="true" aria-labelledby="editProductTitle" hidden>
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h2 class="modal-title" id="editProductTitle">{{ tr('web_prod_edit_title') }}</h2>
+      <button type="button" class="modal-close" data-modal-close aria-label="{{ tr('web_btn_close') }}">×</button>
+    </div>
+    <form id="editProductForm" method="post" action="/admin/products/0/update">
+      <div class="modal-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="form-grid">
+          <div class="field">
+            <label>{{ tr('web_prod_name') }}</label>
+            <input id="editProdName" name="name" required>
+          </div>
+          <div class="field">
+            <label>{{ tr('web_prod_category') }}</label>
+            <select id="editProdCategory" name="category_id" required>
+              {% for cat, _ in categories %}
+                <option value="{{ cat.id }}">{{ cat.emoji }} {{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>{{ tr('web_prod_price') }}</label>
+            <input id="editProdPrice" type="number" name="price" min="0" required>
+          </div>
+          <div class="field">
+            <label>{{ tr('web_prod_orig_price') }}</label>
+            <input id="editProdOrigPrice" type="number" name="original_price" min="0">
+          </div>
+          <div class="field">
+            <label>{{ tr('web_prod_min_qty') }}</label>
+            <input id="editProdMinQty" type="number" name="min_qty" min="1" required>
+          </div>
+          <div class="field">
+            <label>{{ tr('web_prod_max_qty') }}</label>
+            <input id="editProdMaxQty" type="number" name="max_qty" min="1" required>
+          </div>
+        </div>
+        <div class="field">
+          <label>{{ tr('web_prod_desc') }}</label>
+          <textarea id="editProdDesc" name="description"></textarea>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>{{ tr('web_prod_warranty') }}</label>
+            <input id="editProdWarranty" name="warranty_note">
+          </div>
+          <div class="field">
+            <label>{{ tr('web_prod_input_prompt') }}</label>
+            <input id="editProdPrompt" name="input_prompt">
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>{{ tr('web_prod_image') }}</label>
+            <input id="editProdImage" name="image_url">
+          </div>
+          <div class="field">
+            <label>{{ tr('web_cat_sort') }}</label>
+            <input id="editProdSort" type="number" name="sort_order" value="0">
+          </div>
+          <div class="field">
+            <label>{{ tr('web_col_status') }}</label>
+            <select id="editProdActive" name="is_active">
+              <option value="1">{{ tr('web_prod_selling') }}</option>
+              <option value="0">{{ tr('web_prod_hidden') }}</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-modal-close>{{ tr('web_btn_cancel') }}</button>
+        <button type="submit" class="btn btn-primary">{{ tr('web_btn_save') }}</button>
+      </div>
+    </form>
   </div>
 </div>
 {% endblock %}

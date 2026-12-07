@@ -1,32 +1,40 @@
 {% extends "base.html" %}
-{% block title %}Đơn hàng{% endblock %}
-{% block heading %}Quản lý Đơn hàng ({{ total }}){% endblock %}
-{% block subheading %}Xem chi tiết giao tự động, bàn giao đơn thủ công / dịch vụ (gửi thẳng Telegram) hoặc hoàn tiền về ví{% endblock %}
+{% block title %}{{ tr('web_orders_title') }}{% endblock %}
+{% block heading %}{{ tr('web_orders_heading', total=total) }}{% endblock %}
+{% block subheading %}{{ tr('web_orders_sub') }}{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost btn-sm" href="/admin/export/orders.csv?status={{ filter_status | urlencode }}&amp;q={{ search_q | urlencode }}">
+    {{ tr('web_btn_export_csv') }}
+  </a>
+{% endblock %}
 
 {% block content %}
 <div class="card">
   <form method="get" action="/admin/orders" class="inline-form" style="margin-bottom:14px;">
-    <input name="q" value="{{ search_q }}" placeholder="Tìm mã đơn, @username, tên..." style="max-width:260px;">
+    <input name="q" value="{{ search_q }}" placeholder="{{ tr('web_orders_search_ph') }}" style="max-width:260px;">
     <select name="status" style="width:auto;">
-      <option value="">Tất cả trạng thái</option>
-      <option value="pending" {% if filter_status == 'pending' %}selected{% endif %}>⏳ Chờ xử lý</option>
-      <option value="processing" {% if filter_status == 'processing' %}selected{% endif %}>⚙️ Đang xử lý</option>
-      <option value="completed" {% if filter_status == 'completed' %}selected{% endif %}>✅ Hoàn thành</option>
-      <option value="refunded" {% if filter_status == 'refunded' %}selected{% endif %}>↩️ Đã hoàn tiền</option>
+      <option value="">{{ tr('web_status_all_states') }}</option>
+      <option value="pending" {% if filter_status == 'pending' %}selected{% endif %}>{{ 'pending' | badge(web_lang) }}</option>
+      <option value="processing" {% if filter_status == 'processing' %}selected{% endif %}>{{ 'processing' | badge(web_lang) }}</option>
+      <option value="completed" {% if filter_status == 'completed' %}selected{% endif %}>{{ 'completed' | badge(web_lang) }}</option>
+      <option value="refunded" {% if filter_status == 'refunded' %}selected{% endif %}>{{ 'refunded' | badge(web_lang) }}</option>
     </select>
-    <button class="btn btn-primary btn-sm" type="submit">Lọc đơn</button>
+    <button class="btn btn-primary btn-sm" type="submit">{{ tr('web_orders_filter_btn') }}</button>
+    {% if filter_status or search_q %}
+      <a class="btn btn-ghost btn-sm" href="/admin/orders">{{ tr('web_btn_reset') }}</a>
+    {% endif %}
   </form>
 
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th>Mã đơn / Thời gian</th>
-          <th>Khách hàng</th>
-          <th>Sản phẩm & Ghi chú</th>
-          <th>Thanh toán</th>
-          <th>Trạng thái</th>
-          <th>Xử lý / Bàn giao</th>
+          <th>{{ tr('web_orders_col_code_time') }}</th>
+          <th>{{ tr('web_col_customer') }}</th>
+          <th>{{ tr('web_orders_col_items_notes') }}</th>
+          <th>{{ tr('web_orders_col_payment') }}</th>
+          <th>{{ tr('web_col_status') }}</th>
+          <th>{{ tr('web_orders_col_fulfill') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -34,32 +42,42 @@
         <tr>
           <td>
             <code>{{ o.order_code }}</code>
-            <div style="font-size:11px;color:var(--text-muted)">{{ o.created_at | dt }}</div>
+            <div class="muted-sm">{{ o.created_at | dt }}</div>
           </td>
           <td>
             <strong>{{ o.user.full_name if o.user else ('U#' ~ o.user_id) }}</strong>
-            {% if o.user and o.user.username %}<div style="font-size:12px;color:var(--text-muted)">@{{ o.user.username }}</div>{% endif %}
+            {% if o.user and o.user.username %}<div class="muted-sm">@{{ o.user.username }}</div>{% endif %}
           </td>
           <td>
             {% for it in o.items %}
-              <div>• <strong>{{ it.product_name }}</strong> ×{{ it.quantity }} ({{ it.line_total | vnd }})</div>
+              <div>• <strong>{{ it.product_name }}</strong> ×{{ it.quantity }} ({{ it.line_total | vnd(web_lang) }})</div>
+              {% if it.delivered_payload %}
+                {% set payload_lines = it.delivered_payload.splitlines() | length %}
+                <details class="payload-details">
+                  <summary>
+                    <span>{{ tr('web_orders_payload_toggle', lines=payload_lines) }}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-copy-target="#payload-{{ it.id }}">{{ tr('web_orders_copy_payload') }}</button>
+                  </summary>
+                  <pre id="payload-{{ it.id }}" class="code-box payload-pre">{{ it.delivered_payload }}</pre>
+                </details>
+              {% endif %}
             {% endfor %}
             {% if o.customer_note %}
-              <div class="code-box" style="margin-top:6px;">📝 Khách gửi: {{ o.customer_note }}</div>
+              <div class="code-box" style="margin-top:6px;">{{ tr('web_orders_customer_note') }} {{ o.customer_note }}</div>
             {% endif %}
             {% if o.delivery_note %}
-              <div class="code-box" style="margin-top:6px;color:#86efac;">📦 Đã giao: {{ o.delivery_note }}</div>
+              <div class="code-box payload-delivered" style="margin-top:6px;">{{ tr('web_orders_delivery_note') }} {{ o.delivery_note }}</div>
             {% endif %}
           </td>
           <td>
-            <strong>{{ o.total_amount | vnd }}</strong>
+            <strong>{{ o.total_amount | vnd(web_lang) }}</strong>
             {% if o.discount_amount > 0 %}
-              <div style="font-size:11px;color:#fcd34d">Giảm {{ o.discount_amount | vnd }} ({{ o.coupon_code }})</div>
+              <div class="discount-tag">{{ tr('web_orders_discount_tag', amt=(o.discount_amount | vnd(web_lang)), code=(o.coupon_code or '')) }}</div>
             {% endif %}
           </td>
           <td>
             <span class="pill {% if o.status == 'completed' %}pill-green{% elif o.status in ('pending','processing') %}pill-amber{% else %}pill-red{% endif %}">
-              {{ o.status | badge }}
+              {{ o.status | badge(web_lang) }}
             </span>
           </td>
           <td style="min-width:250px;">
@@ -67,29 +85,52 @@
               {% if o.status == 'pending' %}
                 <form method="post" action="/admin/orders/{{ o.id }}/processing" style="margin-bottom:6px;">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button class="btn btn-ghost btn-sm" type="submit">⚙️ Nhận xử lý</button>
+                  <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_orders_btn_process') }}</button>
                 </form>
               {% endif %}
               <form method="post" action="/admin/orders/{{ o.id }}/fulfill" style="margin-bottom:6px;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input name="delivery_note" required placeholder="Nhập kết quả giao cho khách..." style="margin-bottom:4px;">
-                <button class="btn btn-success btn-sm" type="submit">✅ Giao kết quả & Báo khách</button>
+                <input name="delivery_note" required placeholder="{{ tr('web_orders_fulfill_ph') }}" style="margin-bottom:4px;">
+                <button class="btn btn-success btn-sm" type="submit">{{ tr('web_orders_btn_fulfill') }}</button>
               </form>
             {% endif %}
             {% if o.status in ('pending', 'processing', 'completed') %}
-              <form method="post" action="/admin/orders/{{ o.id }}/refund" class="inline-form" onsubmit="return confirm('Hoàn tiền đơn {{ o.order_code }} về ví khách?')">
+              <form method="post" action="/admin/orders/{{ o.id }}/refund" class="inline-form"
+                    data-confirm="{{ tr('web_orders_confirm_refund', code=o.order_code) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <input name="reason" value="Hoàn tiền đơn hàng" style="max-width:150px;">
-                <button class="btn btn-danger btn-sm" type="submit">↩️ Hoàn tiền</button>
+                <input name="reason" value="{{ tr('web_orders_refund_default') }}" placeholder="{{ tr('web_orders_refund_ph') }}" style="max-width:150px;">
+                <button class="btn btn-danger btn-sm" type="submit">{{ tr('web_orders_btn_refund') }}</button>
               </form>
             {% endif %}
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="6" style="color:var(--text-muted)">Chưa có đơn hàng nào.</td></tr>
+        <tr><td colspan="6" class="muted">{{ tr('web_dash_no_orders') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+
+  {% if pager and pager.total_pages > 1 %}
+    {% set qs_extra = '&status=' ~ (filter_status | urlencode) ~ '&q=' ~ (search_q | urlencode) %}
+    <div class="pagination">
+      <span class="page-info">{{ tr('web_pager_info', page=pager.page, total_pages=pager.total_pages, total=pager.total) }}</span>
+      <div class="page-links">
+        {% if pager.has_prev %}
+          <a class="btn btn-ghost btn-sm" href="/admin/orders?page={{ pager.prev_page }}{{ qs_extra }}">{{ tr('web_pager_prev') }}</a>
+        {% endif %}
+        {% for pnum in pager.pages %}
+          {% if pnum is none %}
+            <span class="page-ellipsis">…</span>
+          {% else %}
+            <a class="btn {% if pnum == pager.page %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/orders?page={{ pnum }}{{ qs_extra }}">{{ pnum }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if pager.has_next %}
+          <a class="btn btn-ghost btn-sm" href="/admin/orders?page={{ pager.next_page }}{{ qs_extra }}">{{ tr('web_pager_next') }}</a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
 </div>
 {% endblock %}

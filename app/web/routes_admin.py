@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import csv
+import io
 import json
+import math
 import sqlite3
 import tempfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import (
     APIRouter,
@@ -16,13 +19,20 @@ from fastapi import (
     Request,
     UploadFile,
 )
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from app.bot.notifications import (
+    notify_admins,
     notify_deposit_approved,
     notify_deposit_rejected,
     notify_order_fulfilled,
@@ -34,7 +44,19 @@ from app.bot.utils import esc, fmt_dt, fmt_vnd, status_badge
 from app.config import get_settings
 from app.database import get_db_session
 from app.i18n import normalize_lang, t
-from app.models import WalletTransaction
+from app.models import (
+    Category,
+    Coupon,
+    Deposit,
+    Order,
+    PointTransaction,
+    Product,
+    StockItem,
+    Ticket,
+    User,
+    WalletTransaction,
+    utcnow,
+)
 from app.services.broadcast_service import send_broadcast
 from app.services.catalog_service import (
     create_category,
@@ -43,6 +65,7 @@ from app.services.catalog_service import (
     delete_product,
     list_categories,
     list_products,
+    update_category,
     update_product,
 )
 from app.services.coupon_service import (
@@ -56,6 +79,7 @@ from app.services.order_service import (
     OrderError,
     fulfill_manual_order,
     list_orders,
+    list_user_orders,
     mark_order_processing,
     refund_order,
 )
@@ -76,6 +100,10 @@ from app.services.ticket_service import (
 from app.services.user_service import (
     adjust_user_points,
     adjust_wallet_balance,
+    get_point_history,
+    get_referral_stats,
+    get_user_by_id,
+    get_wallet_history,
     list_users,
     set_user_ban,
 )
@@ -89,6 +117,7 @@ from app.web.auth import (
     verify_admin_credentials,
     verify_csrf_token,
 )
+from app.web.i18n_web import wt
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -98,8 +127,8 @@ templates.env.filters["badge"] = status_badge
 
 router = APIRouter()
 
-
 LANG_COOKIE_NAME = "botshop_admin_lang"
+_CSV_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _get_web_lang(request: Request) -> str:
@@ -117,6 +146,72 @@ def _require_admin(request: Request) -> dict[str, str] | None:
     return get_session_data(request)
 
 
+def _paginate(page: int, total: int, per_page: int) -> dict[str, Any]:
+    safe_per_page = max(1, min(int(per_page), 100))
+    total_pages = max(1, math.ceil(total / safe_per_page))
+    safe_page = max(1, min(int(page), total_pages))
+    offset = (safe_page - 1) * safe_per_page
+
+    # Build compact page list with ellipsis markers (None)
+    pages: list[int | None] = []
+    if total_pages <= 7:
+        pages = list(range(1, total_pages + 1))
+    else:
+        window_start = max(2, safe_page - 1)
+        window_end = min(total_pages - 1, safe_page + 1)
+        pages.append(1)
+        if window_start > 2:
+            pages.append(None)
+        pages.extend(range(window_start, window_end + 1))
+        if window_end < total_pages - 1:
+            pages.append(None)
+        pages.append(total_pages)
+
+    return {
+        "page": safe_page,
+        "per_page": safe_per_page,
+        "total": total,
+        "total_pages": total_pages,
+        "offset": offset,
+        "has_prev": safe_page > 1,
+        "has_next": safe_page < total_pages,
+        "prev_page": max(1, safe_page - 1),
+        "next_page": min(total_pages, safe_page + 1),
+        "pages": pages,
+    }
+
+
+def _sanitize_csv_cell(value: Any) -> str:
+    """Neutralize spreadsheet formula injection (leading =, +, -, @, tab, CR)."""
+    if value is None:
+        return ""
+    text = str(value)
+    if not text:
+        return ""
+    if text.startswith(_CSV_FORMULA_STARTS) or text.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + text
+    return text
+
+
+def _build_csv_response(
+    headers: list[str], rows: list[list[Any]], filename: str
+) -> Response:
+    buf = io.StringIO()
+    buf.write("\ufeff")  # UTF-8 BOM for clean Excel Vietnamese/Unicode support
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow([_sanitize_csv_cell(h) for h in headers])
+    for row in rows:
+        writer.writerow([_sanitize_csv_cell(cell) for cell in row])
+    return Response(
+        content=buf.getvalue().encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 def _ctx(
     request: Request,
     sess: dict[str, str],
@@ -132,7 +227,7 @@ def _ctx(
         "active_nav": active,
         "shop_name": shop_name,
         "web_lang": wlang,
-        "tr": lambda key, **kw: t(key, wlang, **kw),
+        "tr": lambda key, **kw: wt(key, wlang, **kw),
         "flash": request.query_params.get("flash", ""),
         "flash_kind": request.query_params.get("kind", "ok"),
         **extra,
@@ -144,12 +239,10 @@ async def web_set_lang(lang_code: str, request: Request) -> RedirectResponse:
     chosen = normalize_lang(lang_code, default="vi")
     referer = request.headers.get("referer", "")
     target = "/admin"
-    if referer and "/admin" in referer:
-        # Keep safe relative path under /admin
-        idx = referer.find("/admin")
-        cand = referer[idx:]
-        if cand.startswith("/admin") and not cand.startswith("/admin/lang/"):
-            target = cand
+    if referer:
+        parsed = urlsplit(referer)
+        if parsed.path.startswith("/admin") and not parsed.path.startswith("/admin/lang/"):
+            target = parsed.path + (f"?{parsed.query}" if parsed.query else "")
     resp = RedirectResponse(url=target, status_code=302)
     resp.set_cookie(
         key=LANG_COOKIE_NAME,
@@ -179,7 +272,7 @@ async def login_page(request: Request) -> HTMLResponse:
         {
             "error": request.query_params.get("error", ""),
             "web_lang": wlang,
-            "tr": lambda key, **kw: t(key, wlang, **kw),
+            "tr": lambda key, **kw: wt(key, wlang, **kw),
         },
     )
 
@@ -190,17 +283,18 @@ async def login_submit(
     username: str = Form(...),
     password: str = Form(...),
 ) -> RedirectResponse:
+    wlang = _get_web_lang(request)
     ip = request.client.host if request.client else "unknown"
     if not check_login_rate_limit(ip):
         return RedirectResponse(
-            url=f"/admin/login?error={quote('Đăng nhập sai quá nhiều lần. Thử lại sau 5 phút.')}",
+            url=f"/admin/login?error={quote(wt('web_err_rate_limit', wlang))}",
             status_code=303,
         )
 
     if not verify_admin_credentials(username, password):
         record_login_failure(ip)
         return RedirectResponse(
-            url=f"/admin/login?error={quote('Sai tài khoản hoặc mật khẩu quản trị.')}",
+            url=f"/admin/login?error={quote(wt('web_err_bad_creds', wlang))}",
             status_code=303,
         )
 
@@ -278,7 +372,7 @@ async def admin_products_page(
 
     settings_map = await get_all_settings(session)
     categories = await list_categories(session, active_only=False)
-    products = await list_products(session, active_only=False, limit=200)
+    products = await list_products(session, active_only=False, limit=300)
     return templates.TemplateResponse(
         request,
         "products.html",
@@ -306,11 +400,59 @@ async def web_create_category(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+    clean_name = name.strip()
+    if not clean_name:
+        return _redirect_msg(
+            "/admin/products",
+            wt("flash_invalid_input", wlang, err="Category name is required"),
+            kind="err",
+        )
     await create_category(
-        session, name=name, emoji=emoji, description=description, sort_order=sort_order
+        session, name=clean_name, emoji=emoji, description=description, sort_order=sort_order
     )
     await session.commit()
-    return _redirect_msg("/admin/products", f"Đã tạo danh mục '{name}'")
+    return _redirect_msg("/admin/products", wt("flash_cat_created", wlang, name=clean_name))
+
+
+@router.post("/admin/categories/{cid}/update")
+async def web_update_category(
+    cid: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    name: str = Form(...),
+    emoji: str = Form("📦"),
+    description: str = Form(""),
+    sort_order: int = Form(0),
+    is_active: str = Form("1"),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+    clean_name = name.strip()
+    if not clean_name:
+        return _redirect_msg(
+            "/admin/products",
+            wt("flash_invalid_input", wlang, err="Category name is required"),
+            kind="err",
+        )
+    try:
+        active_flag = is_active in ("1", "true", "True", "on")
+        await update_category(
+            session,
+            cid,
+            name=clean_name,
+            emoji=emoji,
+            description=description,
+            sort_order=int(sort_order),
+            is_active=active_flag,
+        )
+        await session.commit()
+        return _redirect_msg("/admin/products", wt("flash_cat_updated", wlang, cid=cid))
+    except ValueError as exc:
+        return _redirect_msg("/admin/products", str(exc), kind="err")
 
 
 @router.post("/admin/categories/{cid}/delete")
@@ -323,9 +465,10 @@ async def web_delete_category(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     await delete_category(session, cid)
     await session.commit()
-    return _redirect_msg("/admin/products", "Đã xóa danh mục")
+    return _redirect_msg("/admin/products", wt("flash_cat_deleted", wlang))
 
 
 @router.post("/admin/products/create")
@@ -337,6 +480,8 @@ async def web_create_product(
     product_type: str = Form("digital_auto"),
     price: int = Form(...),
     original_price: str = Form(""),
+    min_qty: int = Form(1),
+    max_qty: int = Form(50),
     description: str = Form(""),
     input_prompt: str = Form(""),
     warranty_note: str = Form(""),
@@ -346,7 +491,10 @@ async def web_create_product(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
-    orig = int(original_price) if original_price.strip().isdigit() else None
+    wlang = _get_web_lang(request)
+    orig = int(original_price.strip()) if original_price.strip().isdigit() else None
+    safe_min = max(1, int(min_qty))
+    safe_max = max(safe_min, int(max_qty))
     try:
         await create_product(
             session,
@@ -354,6 +502,8 @@ async def web_create_product(
             name=name,
             price=price,
             original_price=orig,
+            min_qty=safe_min,
+            max_qty=safe_max,
             product_type=product_type,
             description=description,
             input_prompt=input_prompt,
@@ -361,7 +511,7 @@ async def web_create_product(
             image_url=image_url,
         )
         await session.commit()
-        return _redirect_msg("/admin/products", f"Đã thêm sản phẩm '{name}'")
+        return _redirect_msg("/admin/products", wt("flash_prod_created", wlang, name=name.strip()))
     except ValueError as exc:
         return _redirect_msg("/admin/products", str(exc), kind="err")
 
@@ -373,25 +523,101 @@ async def web_update_product(
     csrf_token: str = Form(...),
     name: str = Form(...),
     price: int = Form(...),
+    category_id: int | None = Form(None),
+    original_price: str | None = Form(None),
     description: str = Form(""),
-    warranty_note: str = Form(""),
-    input_prompt: str = Form(""),
+    warranty_note: str | None = Form(None),
+    input_prompt: str | None = Form(None),
+    image_url: str | None = Form(None),
+    min_qty: int | None = Form(None),
+    max_qty: int | None = Form(None),
+    sort_order: int | None = Form(None),
+    is_active: str | None = Form(None),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
-    await update_product(
-        session,
-        pid,
-        name=name.strip(),
-        price=int(price),
-        description=description.strip(),
-        warranty_note=warranty_note.strip() or None,
-        input_prompt=input_prompt.strip() or None,
-    )
-    await session.commit()
-    return _redirect_msg("/admin/products", f"Đã cập nhật sản phẩm #{pid}")
+    wlang = _get_web_lang(request)
+    clean_name = name.strip()
+    if not clean_name or int(price) < 0:
+        return _redirect_msg(
+            "/admin/products",
+            wt("flash_invalid_input", wlang, err="Invalid product name or price"),
+            kind="err",
+        )
+    if category_id is not None:
+        cat = await session.get(Category, int(category_id))
+        if cat is None:
+            return _redirect_msg(
+                "/admin/products",
+                wt("flash_invalid_input", wlang, err=f"Category #{category_id} not found"),
+                kind="err",
+            )
+
+    raw_form = await request.form()
+
+    parsed_orig: int | None = None
+    clear_orig = False
+    if "original_price" in raw_form:
+        raw_orig = str(raw_form.get("original_price", "")).strip()
+        if raw_orig == "":
+            clear_orig = True
+        elif raw_orig.isdigit():
+            val_orig = int(raw_orig)
+            if val_orig == 0:
+                clear_orig = True
+            else:
+                parsed_orig = val_orig
+        else:
+            return _redirect_msg(
+                "/admin/products",
+                wt("flash_invalid_input", wlang, err="Original price must be a non-negative number"),
+                kind="err",
+            )
+
+    safe_min: int | None = max(1, int(min_qty)) if min_qty is not None else None
+    safe_max: int | None = max(1, int(max_qty)) if max_qty is not None else None
+    if safe_min is not None and safe_max is not None and safe_max < safe_min:
+        safe_max = safe_min
+
+    try:
+        update_kwargs: dict[str, object] = {
+            "name": clean_name[:160],
+            "price": int(price),
+            "description": description.strip(),
+        }
+        if category_id is not None:
+            update_kwargs["category_id"] = int(category_id)
+        if parsed_orig is not None:
+            update_kwargs["original_price"] = parsed_orig
+        if safe_min is not None:
+            update_kwargs["min_qty"] = safe_min
+        if safe_max is not None:
+            update_kwargs["max_qty"] = safe_max
+        if sort_order is not None:
+            update_kwargs["sort_order"] = int(sort_order)
+        if is_active is not None:
+            update_kwargs["is_active"] = is_active in ("1", "true", "True", "on")
+
+        prod = await update_product(session, pid, **update_kwargs)
+
+        # Explicitly support clearing nullable optional fields when submitted empty in form
+        if clear_orig:
+            prod.original_price = None
+        if "warranty_note" in raw_form:
+            prod.warranty_note = str(raw_form.get("warranty_note", "")).strip()[:300] or None
+        if "input_prompt" in raw_form:
+            prod.input_prompt = str(raw_form.get("input_prompt", "")).strip()[:500] or None
+        if "image_url" in raw_form:
+            prod.image_url = str(raw_form.get("image_url", "")).strip()[:500] or None
+        if prod.max_qty < prod.min_qty:
+            prod.max_qty = prod.min_qty
+
+        await session.commit()
+        return _redirect_msg("/admin/products", wt("flash_prod_updated", wlang, pid=pid))
+    except ValueError as exc:
+        return _redirect_msg("/admin/products", str(exc), kind="err")
 
 
 @router.post("/admin/products/{pid}/toggle")
@@ -404,13 +630,12 @@ async def web_toggle_product(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
-    from app.models import Product
-
+    wlang = _get_web_lang(request)
     prod = await session.get(Product, pid)
     if prod:
         prod.is_active = not prod.is_active
         await session.commit()
-    return _redirect_msg("/admin/products", f"Đã đổi trạng thái sản phẩm #{pid}")
+    return _redirect_msg("/admin/products", wt("flash_prod_toggled", wlang, pid=pid))
 
 
 @router.post("/admin/products/{pid}/delete")
@@ -423,9 +648,10 @@ async def web_delete_product(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     await delete_product(session, pid)
     await session.commit()
-    return _redirect_msg("/admin/products", f"Đã xóa sản phẩm #{pid}")
+    return _redirect_msg("/admin/products", wt("flash_prod_deleted", wlang, pid=pid))
 
 
 # --- Digital Inventory (Stock) ---
@@ -433,23 +659,40 @@ async def web_delete_product(
 @router.get("/admin/stock", response_class=HTMLResponse)
 async def admin_stock_page(
     request: Request,
-    product_id: int | None = None,
+    product_id: str | None = None,
     status: str = "available",
+    page: int = 1,
+    per_page: int = 30,
     session: AsyncSession = Depends(get_db_session),
 ) -> Any:
     sess = _require_admin(request)
     if not sess:
         return RedirectResponse(url="/admin/login", status_code=302)
 
+    parsed_product_id: int | None = None
+    if product_id is not None and product_id.strip().isdigit():
+        parsed_product_id = int(product_id.strip())
+
     settings_map = await get_all_settings(session)
     digital_products = await list_products(
-        session, active_only=False, product_type="digital_auto", limit=200
+        session, active_only=False, product_type="digital_auto", limit=300
     )
+
+    status_filter = status if status != "all" else None
+    count_stmt = select(func.count(StockItem.id))
+    if parsed_product_id is not None:
+        count_stmt = count_stmt.where(StockItem.product_id == parsed_product_id)
+    if status_filter:
+        count_stmt = count_stmt.where(StockItem.status == status_filter)
+    total_stock = int((await session.execute(count_stmt)).scalar() or 0)
+
+    pager = _paginate(page, total_stock, per_page)
     stock_rows = await list_stock_items(
         session,
-        product_id=product_id,
-        status=status if status != "all" else None,
-        limit=120,
+        product_id=parsed_product_id,
+        status=status_filter,
+        limit=pager["per_page"],
+        offset=pager["offset"],
     )
     prod_name_map = {p.product.id: p.product.name for p in digital_products}
 
@@ -463,8 +706,10 @@ async def admin_stock_page(
             settings_map["shop_name"],
             digital_products=digital_products,
             stock_rows=stock_rows,
+            total_stock=total_stock,
+            pager=pager,
             prod_name_map=prod_name_map,
-            selected_product_id=product_id,
+            selected_product_id=parsed_product_id,
             selected_status=status,
         ),
     )
@@ -482,6 +727,7 @@ async def web_import_stock(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
 
     combined = raw_lines or ""
     if stock_file is not None and stock_file.filename:
@@ -493,7 +739,13 @@ async def web_import_stock(
         await session.commit()
         return _redirect_msg(
             f"/admin/stock?product_id={product_id}",
-            f"Nhập kho xong: +{res.added} mới, {res.duplicates} trùng. Tổng khả dụng: {res.total_available}",
+            wt(
+                "flash_stock_imported",
+                wlang,
+                added=res.added,
+                dups=res.duplicates,
+                avail=res.total_available,
+            ),
         )
     except ValueError as exc:
         return _redirect_msg("/admin/stock", str(exc), kind="err")
@@ -509,9 +761,10 @@ async def web_delete_stock(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     await delete_stock_item(session, sid)
     await session.commit()
-    return _redirect_msg("/admin/stock", f"Đã xóa item kho #{sid}")
+    return _redirect_msg("/admin/stock", wt("flash_stock_deleted", wlang, sid=sid))
 
 
 @router.post("/admin/stock/clear/{pid}")
@@ -524,9 +777,13 @@ async def web_clear_stock(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     removed = await clear_available_stock(session, pid)
     await session.commit()
-    return _redirect_msg(f"/admin/stock?product_id={pid}", f"Đã xóa {removed} mục chưa bán")
+    return _redirect_msg(
+        f"/admin/stock?product_id={pid}",
+        wt("flash_stock_cleared", wlang, n=removed),
+    )
 
 
 # --- Orders ---
@@ -536,6 +793,8 @@ async def admin_orders_page(
     request: Request,
     status: str = "",
     q: str = "",
+    page: int = 1,
+    per_page: int = 25,
     session: AsyncSession = Depends(get_db_session),
 ) -> Any:
     sess = _require_admin(request)
@@ -543,9 +802,25 @@ async def admin_orders_page(
         return RedirectResponse(url="/admin/login", status_code=302)
 
     settings_map = await get_all_settings(session)
+    safe_per_page = max(1, min(int(per_page), 100))
+    req_page = max(1, int(page))
     orders, total = await list_orders(
-        session, status=status or None, search=q, limit=80
+        session,
+        status=status or None,
+        search=q,
+        limit=safe_per_page,
+        offset=(req_page - 1) * safe_per_page,
     )
+    pager = _paginate(req_page, total, safe_per_page)
+    if req_page > pager["total_pages"] and total > 0:
+        orders, total = await list_orders(
+            session,
+            status=status or None,
+            search=q,
+            limit=pager["per_page"],
+            offset=pager["offset"],
+        )
+
     return templates.TemplateResponse(
         request,
         "orders.html",
@@ -556,10 +831,68 @@ async def admin_orders_page(
             settings_map["shop_name"],
             orders=orders,
             total=total,
+            pager=pager,
             filter_status=status,
             search_q=q,
         ),
     )
+
+
+@router.get("/admin/export/orders.csv")
+async def export_orders_csv(
+    request: Request,
+    status: str = "",
+    q: str = "",
+    session: AsyncSession = Depends(get_db_session),
+) -> Response:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+
+    orders, _ = await list_orders(
+        session, status=status or None, search=q, limit=10000, offset=0
+    )
+    headers = [
+        "order_code",
+        "created_at",
+        "status",
+        "order_type",
+        "user_id",
+        "tg_id",
+        "username",
+        "full_name",
+        "items",
+        "subtotal",
+        "discount_amount",
+        "total_amount",
+        "coupon_code",
+        "customer_note",
+        "delivery_note",
+    ]
+    rows: list[list[Any]] = []
+    for o in orders:
+        items_summary = "; ".join(
+            f"{it.product_name} x{it.quantity} ({it.line_total})" for it in o.items
+        )
+        rows.append(
+            [
+                o.order_code,
+                fmt_dt(o.created_at),
+                o.status,
+                o.order_type,
+                o.user_id,
+                o.user.tg_id if o.user else "",
+                o.user.username if o.user and o.user.username else "",
+                o.user.full_name if o.user else "",
+                items_summary,
+                o.subtotal,
+                o.discount_amount,
+                o.total_amount,
+                o.coupon_code or "",
+                o.customer_note or "",
+                o.delivery_note or "",
+            ]
+        )
+    return _build_csv_response(headers, rows, "orders.csv")
 
 
 @router.post("/admin/orders/{oid}/processing")
@@ -572,6 +905,7 @@ async def web_order_processing(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     try:
         order = await mark_order_processing(session, oid, handled_by=0)
         await session.commit()
@@ -582,7 +916,9 @@ async def web_order_processing(
                 order.user.tg_id,
                 t("notif_order_processing", order.user.language, code=esc(order.order_code)),
             )
-        return _redirect_msg("/admin/orders", f"Đã nhận xử lý đơn {order.order_code}")
+        return _redirect_msg(
+            "/admin/orders", wt("flash_order_processing", wlang, code=order.order_code)
+        )
     except OrderError as exc:
         return _redirect_msg("/admin/orders", str(exc), kind="err")
 
@@ -598,6 +934,7 @@ async def web_order_fulfill(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     try:
         order = await fulfill_manual_order(session, oid, delivery_note, handled_by=0)
         await session.commit()
@@ -610,7 +947,9 @@ async def web_order_fulfill(
                 delivery_note=delivery_note,
                 user_lang=order.user.language,
             )
-        return _redirect_msg("/admin/orders", f"Đã bàn giao đơn {order.order_code} tới Telegram khách!")
+        return _redirect_msg(
+            "/admin/orders", wt("flash_order_fulfilled", wlang, code=order.order_code)
+        )
     except OrderError as exc:
         return _redirect_msg("/admin/orders", str(exc), kind="err")
 
@@ -620,14 +959,16 @@ async def web_order_refund(
     oid: int,
     request: Request,
     csrf_token: str = Form(...),
-    reason: str = Form("Hoàn tiền bởi Admin"),
+    reason: str = Form(""),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+    clean_reason = reason.strip() or wt("web_orders_refund_default", wlang)
     try:
-        order, user = await refund_order(session, oid, reason=reason, handled_by=0)
+        order, user = await refund_order(session, oid, reason=clean_reason, handled_by=0)
         await session.commit()
         bot = getattr(request.app.state, "bot", None)
         await notify_order_refunded(
@@ -635,21 +976,25 @@ async def web_order_refund(
             user_tg_id=user.tg_id,
             order_code=order.order_code,
             amount=order.total_amount,
-            reason=reason,
+            reason=clean_reason,
             new_balance=user.balance,
             user_lang=user.language,
         )
-        return _redirect_msg("/admin/orders", f"Đã hoàn tiền đơn {order.order_code} về ví khách")
+        return _redirect_msg(
+            "/admin/orders", wt("flash_order_refunded", wlang, code=order.order_code)
+        )
     except OrderError as exc:
         return _redirect_msg("/admin/orders", str(exc), kind="err")
 
 
-# --- Deposits & Ledger ---
+# --- Deposits & Audit Ledgers ---
 
 @router.get("/admin/deposits", response_class=HTMLResponse)
 async def admin_deposits_page(
     request: Request,
     status: str = "",
+    page: int = 1,
+    per_page: int = 25,
     session: AsyncSession = Depends(get_db_session),
 ) -> Any:
     sess = _require_admin(request)
@@ -657,7 +1002,23 @@ async def admin_deposits_page(
         return RedirectResponse(url="/admin/login", status_code=302)
 
     settings_map = await get_all_settings(session)
-    deposits, total = await list_deposits(session, status=status or None, limit=80)
+    safe_per_page = max(1, min(int(per_page), 100))
+    req_page = max(1, int(page))
+    deposits, total = await list_deposits(
+        session,
+        status=status or None,
+        limit=safe_per_page,
+        offset=(req_page - 1) * safe_per_page,
+    )
+    pager = _paginate(req_page, total, safe_per_page)
+    if req_page > pager["total_pages"] and total > 0:
+        deposits, total = await list_deposits(
+            session,
+            status=status or None,
+            limit=pager["per_page"],
+            offset=pager["offset"],
+        )
+
     ledger = list(
         (
             await session.execute(
@@ -665,6 +1026,22 @@ async def admin_deposits_page(
             )
         ).scalars().all()
     )
+    point_ledger = list(
+        (
+            await session.execute(
+                select(PointTransaction).order_by(desc(PointTransaction.id)).limit(40)
+            )
+        ).scalars().all()
+    )
+
+    ledger_uids = {tx.user_id for tx in ledger} | {ptx.user_id for ptx in point_ledger}
+    user_map: dict[int, User] = {}
+    if ledger_uids:
+        u_rows = (
+            await session.execute(select(User).where(User.id.in_(ledger_uids)))
+        ).scalars().all()
+        user_map = {u.id: u for u in u_rows}
+
     return templates.TemplateResponse(
         request,
         "deposits.html",
@@ -675,7 +1052,10 @@ async def admin_deposits_page(
             settings_map["shop_name"],
             deposits=deposits,
             total=total,
+            pager=pager,
             ledger=ledger,
+            point_ledger=point_ledger,
+            user_map=user_map,
             filter_status=status,
         ),
     )
@@ -692,14 +1072,24 @@ async def web_approve_deposit(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
-    amt = int(actual_amount) if actual_amount.strip().isdigit() else None
+    wlang = _get_web_lang(request)
+    raw_amt = actual_amount.strip()
+    amt: int | None = None
+    if raw_amt:
+        if not raw_amt.isdigit() or int(raw_amt) <= 0:
+            return _redirect_msg(
+                "/admin/deposits",
+                wt("flash_invalid_input", wlang, err="Actual amount must be a positive integer"),
+                kind="err",
+            )
+        amt = int(raw_amt)
     try:
         dep, user, changed = await approve_deposit(
             session, did, actual_amount=amt, approved_by=0, method="manual"
         )
         await session.commit()
         if not changed:
-            return _redirect_msg("/admin/deposits", "Lệnh nạp này đã xử lý trước đó", kind="err")
+            return _redirect_msg("/admin/deposits", wt("flash_dep_already", wlang), kind="err")
         bot = getattr(request.app.state, "bot", None)
         ulabel = f"{user.full_name} (@{user.username})" if user.username else user.full_name
         await notify_deposit_approved(
@@ -712,7 +1102,15 @@ async def web_approve_deposit(
             method="manual",
             user_lang=user.language,
         )
-        return _redirect_msg("/admin/deposits", f"Đã duyệt {dep.deposit_code} (+{fmt_vnd(dep.actual_amount or dep.amount)})")
+        return _redirect_msg(
+            "/admin/deposits",
+            wt(
+                "flash_dep_approved",
+                wlang,
+                code=dep.deposit_code,
+                amt=fmt_vnd(dep.actual_amount or dep.amount, wlang),
+            ),
+        )
     except ValueError as exc:
         return _redirect_msg("/admin/deposits", str(exc), kind="err")
 
@@ -722,14 +1120,18 @@ async def web_reject_deposit(
     did: int,
     request: Request,
     csrf_token: str = Form(...),
-    reason: str = Form("Không khớp giao dịch ngân hàng"),
+    reason: str = Form(""),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+    clean_reason = reason.strip() or wt("web_deps_reject_default", wlang)
     try:
-        dep, user, changed = await reject_deposit(session, did, approved_by=0, note=reason)
+        dep, user, changed = await reject_deposit(
+            session, did, approved_by=0, note=clean_reason
+        )
         await session.commit()
         if changed:
             bot = getattr(request.app.state, "bot", None)
@@ -737,20 +1139,111 @@ async def web_reject_deposit(
                 bot,
                 user_tg_id=user.tg_id,
                 deposit_code=dep.deposit_code,
-                reason=reason,
+                reason=clean_reason,
                 user_lang=user.language,
             )
-        return _redirect_msg("/admin/deposits", f"Đã từ chối lệnh {dep.deposit_code}")
+        return _redirect_msg(
+            "/admin/deposits", wt("flash_dep_rejected", wlang, code=dep.deposit_code)
+        )
     except ValueError as exc:
         return _redirect_msg("/admin/deposits", str(exc), kind="err")
 
 
 # --- Users ---
 
+async def _build_user_detail_payload(
+    session: AsyncSession, uid: int
+) -> dict[str, Any] | None:
+    user = await get_user_by_id(session, uid)
+    if user is None:
+        return None
+    ref_stats = await get_referral_stats(session, uid)
+    orders_count = int(
+        (
+            await session.execute(
+                select(func.count(Order.id)).where(Order.user_id == uid)
+            )
+        ).scalar()
+        or 0
+    )
+    recent_orders = await list_user_orders(session, uid, limit=10)
+    wallet_txs = await get_wallet_history(session, uid, limit=15)
+    point_txs = await get_point_history(session, uid, limit=15)
+
+    return {
+        "user": {
+            "id": user.id,
+            "tg_id": user.tg_id,
+            "username": user.username,
+            "full_name": user.full_name,
+            "language": user.language,
+            "balance": int(user.balance),
+            "points": int(user.points),
+            "total_points_earned": int(user.total_points_earned),
+            "total_deposited": int(user.total_deposited),
+            "total_spent": int(user.total_spent),
+            "total_commission": int(user.total_commission),
+            "is_banned": bool(user.is_banned),
+            "ban_reason": user.ban_reason,
+            "created_at": fmt_dt(user.created_at),
+            "last_active_at": fmt_dt(user.last_active_at),
+        },
+        "referral_count": ref_stats["invited_count"],
+        "orders_count": orders_count,
+        "recent_orders": [
+            {
+                "id": o.id,
+                "order_code": o.order_code,
+                "status": o.status,
+                "order_type": o.order_type,
+                "total_amount": int(o.total_amount),
+                "created_at": fmt_dt(o.created_at),
+                "items": [
+                    {
+                        "product_name": it.product_name,
+                        "quantity": int(it.quantity),
+                        "line_total": int(it.line_total),
+                    }
+                    for it in o.items
+                ],
+            }
+            for o in recent_orders
+        ],
+        "wallet_transactions": [
+            {
+                "id": tx.id,
+                "tx_type": tx.tx_type,
+                "amount": int(tx.amount),
+                "balance_before": int(tx.balance_before),
+                "balance_after": int(tx.balance_after),
+                "reference_code": tx.reference_code,
+                "description": tx.description,
+                "created_at": fmt_dt(tx.created_at),
+            }
+            for tx in wallet_txs
+        ],
+        "point_transactions": [
+            {
+                "id": ptx.id,
+                "tx_type": ptx.tx_type,
+                "points": int(ptx.points),
+                "points_before": int(ptx.points_before),
+                "points_after": int(ptx.points_after),
+                "reference_code": ptx.reference_code,
+                "description": ptx.description,
+                "created_at": fmt_dt(ptx.created_at),
+            }
+            for ptx in point_txs
+        ],
+    }
+
+
 @router.get("/admin/users", response_class=HTMLResponse)
 async def admin_users_page(
     request: Request,
     q: str = "",
+    page: int = 1,
+    per_page: int = 25,
     session: AsyncSession = Depends(get_db_session),
 ) -> Any:
     sess = _require_admin(request)
@@ -758,7 +1251,17 @@ async def admin_users_page(
         return RedirectResponse(url="/admin/login", status_code=302)
 
     settings_map = await get_all_settings(session)
-    users, total = await list_users(session, search=q, limit=100)
+    safe_per_page = max(1, min(int(per_page), 100))
+    req_page = max(1, int(page))
+    users, total = await list_users(
+        session, search=q, limit=safe_per_page, offset=(req_page - 1) * safe_per_page
+    )
+    pager = _paginate(req_page, total, safe_per_page)
+    if req_page > pager["total_pages"] and total > 0:
+        users, total = await list_users(
+            session, search=q, limit=pager["per_page"], offset=pager["offset"]
+        )
+
     return templates.TemplateResponse(
         request,
         "users.html",
@@ -769,7 +1272,108 @@ async def admin_users_page(
             settings_map["shop_name"],
             users=users,
             total=total,
+            pager=pager,
             search_q=q,
+            inspected_detail=None,
+        ),
+    )
+
+
+@router.get("/admin/export/users.csv")
+async def export_users_csv(
+    request: Request,
+    q: str = "",
+    session: AsyncSession = Depends(get_db_session),
+) -> Response:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+
+    users, _ = await list_users(session, search=q, limit=10000, offset=0)
+    headers = [
+        "id",
+        "tg_id",
+        "username",
+        "full_name",
+        "language",
+        "balance",
+        "points",
+        "total_points_earned",
+        "total_deposited",
+        "total_spent",
+        "total_commission",
+        "is_banned",
+        "ban_reason",
+        "created_at",
+        "last_active_at",
+    ]
+    rows: list[list[Any]] = []
+    for u in users:
+        rows.append(
+            [
+                u.id,
+                u.tg_id,
+                u.username or "",
+                u.full_name,
+                u.language,
+                u.balance,
+                u.points,
+                u.total_points_earned,
+                u.total_deposited,
+                u.total_spent,
+                u.total_commission,
+                "1" if u.is_banned else "0",
+                u.ban_reason or "",
+                fmt_dt(u.created_at),
+                fmt_dt(u.last_active_at),
+            ]
+        )
+    return _build_csv_response(headers, rows, "users.csv")
+
+
+@router.get("/admin/api/users/{uid}")
+async def admin_api_user_detail(
+    uid: int,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    if not _require_admin(request):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    detail = await _build_user_detail_payload(session, uid)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    return JSONResponse(detail)
+
+
+@router.get("/admin/users/{uid}", response_class=HTMLResponse)
+async def admin_user_detail_page(
+    uid: int,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    sess = _require_admin(request)
+    if not sess:
+        return RedirectResponse(url="/admin/login", status_code=302)
+
+    detail = await _build_user_detail_payload(session, uid)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    settings_map = await get_all_settings(session)
+    users, total = await list_users(session, limit=25, offset=0)
+    pager = _paginate(1, total, 25)
+    return templates.TemplateResponse(
+        request,
+        "users.html",
+        _ctx(
+            request,
+            sess,
+            "users",
+            settings_map["shop_name"],
+            users=users,
+            total=total,
+            pager=pager,
+            search_q="",
+            inspected_detail=detail,
         ),
     )
 
@@ -780,12 +1384,18 @@ async def web_adjust_user_balance(
     request: Request,
     csrf_token: str = Form(...),
     delta: int = Form(...),
-    reason: str = Form("Admin điều chỉnh từ Web Dashboard"),
+    reason: str = Form(""),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+    clean_reason = reason.strip() or (
+        "Admin điều chỉnh từ Web Dashboard"
+        if wlang == "vi"
+        else "Admin adjustment from Web Dashboard"
+    )
     try:
         tx_type = "admin_credit" if delta > 0 else "admin_debit"
         user, _ = await adjust_wallet_balance(
@@ -793,7 +1403,7 @@ async def web_adjust_user_balance(
             user_id=uid,
             delta=delta,
             tx_type=tx_type,
-            description=reason,
+            description=clean_reason,
             allow_negative=True,
         )
         await session.commit()
@@ -807,11 +1417,20 @@ async def web_adjust_user_balance(
                 user.language,
                 sign=sign,
                 amt=fmt_vnd(delta, user.language),
-                reason=esc(reason),
+                reason=esc(clean_reason),
                 balance=fmt_vnd(user.balance, user.language),
             ),
         )
-        return _redirect_msg("/admin/users", f"Đã cập nhật số dư user #{uid} ({sign}{fmt_vnd(delta)})")
+        return _redirect_msg(
+            "/admin/users",
+            wt(
+                "flash_user_bal_updated",
+                wlang,
+                uid=uid,
+                sign=sign,
+                amt=fmt_vnd(delta, wlang),
+            ),
+        )
     except ValueError as exc:
         return _redirect_msg("/admin/users", str(exc), kind="err")
 
@@ -822,25 +1441,39 @@ async def web_adjust_user_points(
     request: Request,
     csrf_token: str = Form(...),
     delta: int = Form(...),
-    reason: str = Form("Admin điều chỉnh điểm thưởng"),
+    reason: str = Form(""),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+    clean_reason = reason.strip() or (
+        "Admin điều chỉnh điểm thưởng"
+        if wlang == "vi"
+        else "Admin reward points adjustment"
+    )
     try:
         user, _ = await adjust_user_points(
             session,
             user_id=uid,
             delta=delta,
             tx_type="admin_adjust",
-            description=reason,
+            description=clean_reason,
             allow_negative=True,
         )
         await session.commit()
         sign = "+" if delta > 0 else ""
         return _redirect_msg(
-            "/admin/users", f"Đã cập nhật điểm user #{uid} ({sign}{delta:,} điểm → {user.points:,} điểm)"
+            "/admin/users",
+            wt(
+                "flash_user_pts_updated",
+                wlang,
+                uid=uid,
+                sign=sign,
+                delta=f"{delta:,}",
+                total=f"{user.points:,}",
+            ),
         )
     except ValueError as exc:
         return _redirect_msg("/admin/users", str(exc), kind="err")
@@ -852,16 +1485,24 @@ async def web_toggle_user_ban(
     request: Request,
     csrf_token: str = Form(...),
     is_banned: str = Form("1"),
-    reason: str = Form("Vi phạm quy định"),
+    reason: str = Form(""),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     flag = is_banned in ("1", "true", "True")
-    await set_user_ban(session, uid, flag, reason=reason)
-    await session.commit()
-    return _redirect_msg("/admin/users", f"Đã {'khóa' if flag else 'mở khóa'} user #{uid}")
+    clean_reason = reason.strip() or t("ban_default_reason", wlang)
+    try:
+        await set_user_ban(session, uid, flag, reason=clean_reason)
+        await session.commit()
+        return _redirect_msg(
+            "/admin/users",
+            wt("flash_user_banned" if flag else "flash_user_unbanned", wlang, uid=uid),
+        )
+    except ValueError as exc:
+        return _redirect_msg("/admin/users", str(exc), kind="err")
 
 
 # --- Coupons ---
@@ -905,19 +1546,20 @@ async def web_create_coupon(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     try:
         c = await create_coupon(
             session,
             code=code,
             discount_type=discount_type,
             discount_value=discount_value,
-            max_discount=int(max_discount) if max_discount.strip().isdigit() else None,
+            max_discount=int(max_discount.strip()) if max_discount.strip().isdigit() else None,
             min_order_amount=min_order_amount,
-            max_uses=int(max_uses) if max_uses.strip().isdigit() else None,
+            max_uses=int(max_uses.strip()) if max_uses.strip().isdigit() else None,
             per_user_limit=per_user_limit,
         )
         await session.commit()
-        return _redirect_msg("/admin/coupons", f"Đã tạo mã '{c.code}'")
+        return _redirect_msg("/admin/coupons", wt("flash_coupon_created", wlang, code=c.code))
     except CouponError as exc:
         return _redirect_msg("/admin/coupons", str(exc), kind="err")
 
@@ -932,9 +1574,10 @@ async def web_toggle_coupon(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     await toggle_coupon(session, cid)
     await session.commit()
-    return _redirect_msg("/admin/coupons", "Đã đổi trạng thái mã giảm giá")
+    return _redirect_msg("/admin/coupons", wt("flash_coupon_toggled", wlang))
 
 
 @router.post("/admin/coupons/{cid}/delete")
@@ -947,9 +1590,10 @@ async def web_delete_coupon(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     await delete_coupon(session, cid)
     await session.commit()
-    return _redirect_msg("/admin/coupons", "Đã xóa mã giảm giá")
+    return _redirect_msg("/admin/coupons", wt("flash_coupon_deleted", wlang))
 
 
 # --- Tickets ---
@@ -991,6 +1635,7 @@ async def web_reply_ticket(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     tk = await add_ticket_message(
         session, ticket_id=tid, sender_role="admin", message=message, sender_id=0
     )
@@ -1005,7 +1650,9 @@ async def web_reply_ticket(
             reply_text=message,
             user_lang=tk.user.language,
         )
-    return _redirect_msg("/admin/tickets", f"Đã gửi phản hồi cho ticket {tk.ticket_code}")
+    return _redirect_msg(
+        "/admin/tickets", wt("flash_ticket_replied", wlang, code=tk.ticket_code)
+    )
 
 
 @router.post("/admin/tickets/{tid}/close")
@@ -1018,12 +1665,15 @@ async def web_close_ticket(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     tk = await close_ticket(session, tid)
     await session.commit()
-    return _redirect_msg("/admin/tickets", f"Đã đóng ticket {tk.ticket_code}")
+    return _redirect_msg(
+        "/admin/tickets", wt("flash_ticket_closed", wlang, code=tk.ticket_code)
+    )
 
 
-# --- Settings, Broadcast & Backup ---
+# --- Settings, System Health, Broadcast & Backup ---
 
 @router.get("/admin/settings", response_class=HTMLResponse)
 async def admin_settings_page(
@@ -1035,6 +1685,39 @@ async def admin_settings_page(
 
     settings_map = await get_all_settings(session)
     cfg = get_settings()
+
+    users_cnt = int((await session.execute(select(func.count(User.id)))).scalar() or 0)
+    products_cnt = int((await session.execute(select(func.count(Product.id)))).scalar() or 0)
+    stock_avail_cnt = int(
+        (
+            await session.execute(
+                select(func.count(StockItem.id)).where(StockItem.status == "available")
+            )
+        ).scalar()
+        or 0
+    )
+    orders_cnt = int((await session.execute(select(func.count(Order.id)))).scalar() or 0)
+    deposits_cnt = int((await session.execute(select(func.count(Deposit.id)))).scalar() or 0)
+    tickets_cnt = int((await session.execute(select(func.count(Ticket.id)))).scalar() or 0)
+    coupons_cnt = int((await session.execute(select(func.count(Coupon.id)))).scalar() or 0)
+
+    sys_health = {
+        "bot_connected": getattr(request.app.state, "bot", None) is not None,
+        "bot_mode": cfg.bot_mode,
+        "db_type": "SQLite" if cfg.is_sqlite else "PostgreSQL",
+        "admin_ids_count": len(cfg.admin_id_list),
+        "notify_chat_configured": cfg.notify_chat_id_int is not None or bool(cfg.admin_id_list),
+        "records": {
+            "users": users_cnt,
+            "products": products_cnt,
+            "stock_available": stock_avail_cnt,
+            "orders": orders_cnt,
+            "deposits": deposits_cnt,
+            "tickets": tickets_cnt,
+            "coupons": coupons_cnt,
+        },
+    }
+
     return templates.TemplateResponse(
         request,
         "settings.html",
@@ -1044,6 +1727,7 @@ async def admin_settings_page(
             "settings",
             settings_map["shop_name"],
             s=settings_map,
+            sys_health=sys_health,
             base_url=cfg.normalized_base_url,
             is_sqlite=cfg.is_sqlite,
             has_sepay=bool(cfg.sepay_api_key),
@@ -1077,6 +1761,7 @@ async def web_save_settings(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
 
     await update_settings_bulk(
         session,
@@ -1098,7 +1783,41 @@ async def web_save_settings(
             "maintenance_mode": "1" if maintenance_mode in ("1", "on", "true") else "0",
         },
     )
-    return _redirect_msg("/admin/settings", "Đã lưu cấu hình cửa hàng!")
+    return _redirect_msg("/admin/settings", wt("flash_settings_saved", wlang))
+
+
+@router.post("/admin/settings/test-notify")
+async def web_settings_test_notify(
+    request: Request,
+    csrf_token: str = Form(...),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    sess = _require_admin(request)
+    if not sess:
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    bot = getattr(request.app.state, "bot", None)
+    if bot is None:
+        return _redirect_msg("/admin/settings", wt("flash_bot_offline", wlang), kind="err")
+
+    cfg = get_settings()
+    if cfg.notify_chat_id_int is None and not cfg.admin_id_list:
+        return _redirect_msg(
+            "/admin/settings", wt("flash_test_notify_no_target", wlang), kind="err"
+        )
+
+    settings_map = await get_all_settings(session)
+    ping_text = (
+        f"🔔 <b>TEST NOTIFICATION PING</b>\n"
+        f"• Shop: <b>{esc(settings_map['shop_name'])}</b>\n"
+        f"• Admin: <code>{esc(sess['u'])}</code>\n"
+        f"• Time: <code>{fmt_dt(utcnow())}</code>\n"
+        f"✅ Web Admin → Telegram notification channel is working!"
+    )
+    await notify_admins(bot, ping_text)
+    return _redirect_msg("/admin/settings", wt("flash_test_notify_sent", wlang))
 
 
 @router.post("/admin/broadcast")
@@ -1111,14 +1830,22 @@ async def web_broadcast(
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
     verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
     bot = getattr(request.app.state, "bot", None)
     if bot is None:
-        return _redirect_msg("/admin/settings", "Bot Telegram chưa được kết nối (kiểm tra BOT_TOKEN)", kind="err")
+        return _redirect_msg("/admin/settings", wt("flash_bot_offline", wlang), kind="err")
 
     report = await send_broadcast(bot, session, text=message_html)
     return _redirect_msg(
         "/admin/settings",
-        f"Broadcast hoàn tất: gửi {report.sent}/{report.total} (chặn: {report.blocked}, lỗi: {report.failed})",
+        wt(
+            "flash_broadcast_done",
+            wlang,
+            sent=report.sent,
+            total=report.total,
+            blocked=report.blocked,
+            failed=report.failed,
+        ),
     )
 
 
@@ -1126,12 +1853,13 @@ async def web_broadcast(
 async def web_download_backup(request: Request) -> Any:
     if not _require_admin(request):
         return RedirectResponse(url="/admin/login", status_code=302)
+    wlang = _get_web_lang(request)
 
     cfg = get_settings()
     if not cfg.is_sqlite or ":memory:" in cfg.database_url:
         return _redirect_msg(
             "/admin/settings",
-            "Đang dùng PostgreSQL — dùng pg_dump trên VPS để sao lưu.",
+            wt("flash_backup_pg", wlang),
             kind="err",
         )
 

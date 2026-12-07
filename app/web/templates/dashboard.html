@@ -3,6 +3,7 @@
 {% block heading %}{{ tr('web_dash_title') }}{% endblock %}
 {% block subheading %}{{ tr('web_dash_sub') }}{% endblock %}
 {% block actions %}
+  <button id="refreshStatsBtn" class="btn btn-ghost btn-sm" type="button">{{ tr('web_dash_refresh') }}</button>
   <a class="btn btn-ghost btn-sm" href="/admin/backup">{{ tr('web_btn_backup') }}</a>
   <a class="btn btn-primary btn-sm" href="/admin/stock">{{ tr('web_btn_quick_stock') }}</a>
 {% endblock %}
@@ -11,77 +12,79 @@
 <div class="kpi-grid">
   <div class="kpi-card">
     <div class="kpi-label">{{ tr('web_kpi_rev_today') }}</div>
-    <div class="kpi-value">{{ stats.revenue_today | vnd }}</div>
-    <div class="kpi-meta">{{ stats.orders_today }} • 7d: {{ stats.revenue_7d | vnd }}</div>
+    <div class="kpi-value" data-kpi="revenue_today">{{ stats.revenue_today | vnd(web_lang) }}</div>
+    <div class="kpi-meta" data-kpi-meta="rev_today">{{ tr('web_dash_kpi_orders_7d', orders=stats.orders_today, rev7d=(stats.revenue_7d | vnd(web_lang))) }}</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">{{ tr('web_kpi_rev_30d') }}</div>
-    <div class="kpi-value">{{ stats.revenue_30d | vnd }}</div>
-    <div class="kpi-meta">Total: {{ stats.revenue_total | vnd }}</div>
+    <div class="kpi-value" data-kpi="revenue_30d">{{ stats.revenue_30d | vnd(web_lang) }}</div>
+    <div class="kpi-meta" data-kpi-meta="rev_total">{{ tr('web_dash_kpi_total', total=(stats.revenue_total | vnd(web_lang))) }}</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">{{ tr('web_kpi_dep_today') }}</div>
-    <div class="kpi-value">{{ stats.deposits_today | vnd }}</div>
-    <div class="kpi-meta">Wallets: {{ stats.total_wallet_balance | vnd }}</div>
+    <div class="kpi-value" data-kpi="deposits_today">{{ stats.deposits_today | vnd(web_lang) }}</div>
+    <div class="kpi-meta" data-kpi-meta="wallets">{{ tr('web_dash_kpi_wallets', wallets=(stats.total_wallet_balance | vnd(web_lang))) }}</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">{{ tr('web_kpi_users') }}</div>
-    <div class="kpi-value">{{ stats.total_users }}</div>
-    <div class="kpi-meta">+{{ stats.new_users_today }} • {{ stats.total_products }} products</div>
+    <div class="kpi-value" data-kpi="total_users">{{ stats.total_users }}</div>
+    <div class="kpi-meta" data-kpi-meta="users">{{ tr('web_dash_kpi_users_meta', today=stats.new_users_today, products=stats.total_products) }}</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-label">{{ tr('web_kpi_pending') }}</div>
-    <div class="kpi-value">{{ stats.pending_orders + stats.pending_deposits + stats.open_tickets }}</div>
-    <div class="kpi-meta">{{ stats.pending_orders }} orders • {{ stats.pending_deposits }} top-ups • {{ stats.open_tickets }} tickets</div>
+    <div class="kpi-value" data-kpi="action_needed">{{ stats.pending_orders + stats.pending_deposits + stats.open_tickets }}</div>
+    <div class="kpi-meta" data-kpi-meta="pending">{{ tr('web_dash_kpi_pending_meta', orders=stats.pending_orders, deps=stats.pending_deposits, tickets=stats.open_tickets) }}</div>
   </div>
 </div>
 
 <div class="grid-2">
   <div class="card">
     <div class="card-header">
-      <div class="card-title">📈 Biểu đồ doanh thu & số đơn 14 ngày gần nhất</div>
+      <div class="card-title">{{ tr('web_dash_chart_title') }}</div>
+      <span class="muted-sm">{{ tr('web_dash_chart_hint') }}</span>
     </div>
     <div class="chart-container">
       <canvas id="revenueChart"
-              data-labels='{{ chart_labels_json | safe }}'
-              data-revenue='{{ chart_revenue_json | safe }}'
-              data-orders='{{ chart_orders_json | safe }}'></canvas>
+              data-labels="{{ chart_labels_json }}"
+              data-revenue="{{ chart_revenue_json }}"
+              data-orders="{{ chart_orders_json }}"></canvas>
+      <div id="chartTooltip" class="chart-tooltip" hidden></div>
     </div>
   </div>
 
   <div class="card">
     <div class="card-header">
-      <div class="card-title">⚠️ Cảnh báo kho số sắp hết (≤ 5)</div>
-      <a class="btn btn-ghost btn-sm" href="/admin/stock">Nạp kho</a>
+      <div class="card-title">{{ tr('web_dash_low_stock_title') }}</div>
+      <a class="btn btn-ghost btn-sm" href="/admin/stock">{{ tr('web_dash_restock_btn') }}</a>
     </div>
     {% if stats.low_stock %}
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Sản phẩm</th><th>Tồn kho</th><th></th></tr></thead>
+          <thead><tr><th>{{ tr('web_dash_col_product') }}</th><th>{{ tr('web_dash_col_stock') }}</th><th></th></tr></thead>
           <tbody>
           {% for pws in stats.low_stock %}
             <tr>
               <td><strong>{{ pws.product.name }}</strong></td>
               <td><span class="pill {% if pws.available_stock == 0 %}pill-red{% else %}pill-amber{% endif %}">{{ pws.available_stock }}</span></td>
-              <td><a class="btn btn-ghost btn-sm" href="/admin/stock?product_id={{ pws.product.id }}">+ Nạp</a></td>
+              <td><a class="btn btn-ghost btn-sm" href="/admin/stock?product_id={{ pws.product.id }}">{{ tr('web_dash_restock_short') }}</a></td>
             </tr>
           {% endfor %}
           </tbody>
         </table>
       </div>
     {% else %}
-      <p style="color:var(--text-muted)">✅ Tất cả sản phẩm giao tự động đều đủ tồn kho.</p>
+      <p class="muted">{{ tr('web_dash_stock_ok') }}</p>
     {% endif %}
 
-    <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px;">
-      <div class="card-title" style="margin-bottom:10px;">🏆 Top sản phẩm bán chạy</div>
+    <div class="section-divider">
+      <div class="card-title" style="margin-bottom:10px;">{{ tr('web_dash_top_products') }}</div>
       {% for tp in stats.top_products %}
-        <div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed var(--border);">
-          <span>{{ tp.name }} <small style="color:var(--text-muted)">({{ tp.qty }})</small></span>
-          <strong>{{ tp.revenue | vnd }}</strong>
+        <div class="top-product-row">
+          <span>{{ tp.name }} <small class="muted">({{ tp.qty }})</small></span>
+          <strong>{{ tp.revenue | vnd(web_lang) }}</strong>
         </div>
       {% else %}
-        <p style="color:var(--text-muted)">Chưa có đơn hàng.</p>
+        <p class="muted">{{ tr('web_dash_no_orders') }}</p>
       {% endfor %}
     </div>
   </div>
@@ -90,26 +93,33 @@
 <div class="grid-equal">
   <div class="card">
     <div class="card-header">
-      <div class="card-title">🧾 Đơn hàng gần đây</div>
-      <a class="btn btn-ghost btn-sm" href="/admin/orders">Xem tất cả</a>
+      <div class="card-title">{{ tr('web_dash_recent_orders') }}</div>
+      <a class="btn btn-ghost btn-sm" href="/admin/orders">{{ tr('web_btn_view_all') }}</a>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Mã đơn</th><th>Khách</th><th>Tổng</th><th>Trạng thái</th></tr></thead>
+        <thead>
+          <tr>
+            <th>{{ tr('web_dash_col_order_code') }}</th>
+            <th>{{ tr('web_col_customer') }}</th>
+            <th>{{ tr('web_dash_col_total') }}</th>
+            <th>{{ tr('web_col_status') }}</th>
+          </tr>
+        </thead>
         <tbody>
         {% for o in recent_orders %}
           <tr>
             <td><code>{{ o.order_code }}</code></td>
             <td>{{ o.user.full_name if o.user else ('U#' ~ o.user_id) }}</td>
-            <td><strong>{{ o.total_amount | vnd }}</strong></td>
+            <td><strong>{{ o.total_amount | vnd(web_lang) }}</strong></td>
             <td>
               <span class="pill {% if o.status == 'completed' %}pill-green{% elif o.status in ('pending','processing') %}pill-amber{% else %}pill-red{% endif %}">
-                {{ o.status | badge }}
+                {{ o.status | badge(web_lang) }}
               </span>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="4" style="color:var(--text-muted)">Chưa có đơn hàng nào.</td></tr>
+          <tr><td colspan="4" class="muted">{{ tr('web_dash_no_orders') }}</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -118,27 +128,34 @@
 
   <div class="card">
     <div class="card-header">
-      <div class="card-title">💳 Lệnh nạp tiền đang chờ</div>
-      <a class="btn btn-ghost btn-sm" href="/admin/deposits?status=pending">Quản lý nạp</a>
+      <div class="card-title">{{ tr('web_dash_pending_deps') }}</div>
+      <a class="btn btn-ghost btn-sm" href="/admin/deposits?status=pending">{{ tr('web_dash_manage_deps') }}</a>
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Mã nạp</th><th>Khách</th><th>Số tiền</th><th>Duyệt nhanh</th></tr></thead>
+        <thead>
+          <tr>
+            <th>{{ tr('web_dash_col_dep_code') }}</th>
+            <th>{{ tr('web_col_customer') }}</th>
+            <th>{{ tr('web_col_amount') }}</th>
+            <th>{{ tr('web_dash_col_quick_approve') }}</th>
+          </tr>
+        </thead>
         <tbody>
         {% for d in pending_deps %}
           <tr>
             <td><code>{{ d.deposit_code }}</code></td>
             <td>{{ d.user.full_name if d.user else ('U#' ~ d.user_id) }}</td>
-            <td><strong>{{ d.amount | vnd }}</strong></td>
+            <td><strong>{{ d.amount | vnd(web_lang) }}</strong></td>
             <td>
               <form class="inline-form" method="post" action="/admin/deposits/{{ d.id }}/approve">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button class="btn btn-success btn-sm" type="submit">✓ Duyệt</button>
+                <button class="btn btn-success btn-sm" type="submit">{{ tr('web_dash_btn_approve_short') }}</button>
               </form>
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="4" style="color:var(--text-muted)">Không có lệnh nạp chờ duyệt.</td></tr>
+          <tr><td colspan="4" class="muted">{{ tr('web_dash_no_pending_deps') }}</td></tr>
         {% endfor %}
         </tbody>
       </table>

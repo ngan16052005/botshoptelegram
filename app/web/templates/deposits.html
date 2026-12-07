@@ -1,96 +1,195 @@
 {% extends "base.html" %}
-{% block title %}Nạp tiền & Sổ cái{% endblock %}
-{% block heading %}Nạp tiền VietQR & Sổ cái Ví{% endblock %}
-{% block subheading %}Duyệt tay dự phòng (đẩy thông báo Telegram tự động) và kiểm tra lịch sử webhook SePay / PayOS / Casso{% endblock %}
+{% block title %}{{ tr('web_deps_title') }}{% endblock %}
+{% block heading %}{{ tr('web_deps_heading') }}{% endblock %}
+{% block subheading %}{{ tr('web_deps_sub') }}{% endblock %}
 
 {% block content %}
-<div class="card">
+<div class="tabs" role="tablist">
+  <button type="button" class="tab-btn active" data-tab-target="all" role="tab" aria-selected="true">{{ tr('web_deps_tab_all') }}</button>
+  <button type="button" class="tab-btn" data-tab-target="deposits" role="tab" aria-selected="false">{{ tr('web_deps_tab_deposits', n=total) }}</button>
+  <button type="button" class="tab-btn" data-tab-target="wallet" role="tab" aria-selected="false">{{ tr('web_deps_tab_wallet', n=(ledger | length)) }}</button>
+  <button type="button" class="tab-btn" data-tab-target="points" role="tab" aria-selected="false">{{ tr('web_deps_tab_points', n=(point_ledger | length)) }}</button>
+</div>
+
+<div class="card" data-tab-panel="deposits">
   <div class="card-header">
-    <div class="card-title">💳 Danh sách lệnh nạp tiền ({{ total }})</div>
+    <div class="card-title">{{ tr('web_deps_list_title', total=total) }}</div>
     <form method="get" action="/admin/deposits" class="inline-form">
       <select name="status" style="width:auto;">
-        <option value="">Tất cả</option>
-        <option value="pending" {% if filter_status == 'pending' %}selected{% endif %}>⏳ Chờ duyệt</option>
-        <option value="approved" {% if filter_status == 'approved' %}selected{% endif %}>✅ Đã duyệt</option>
-        <option value="rejected" {% if filter_status == 'rejected' %}selected{% endif %}>❌ Từ chối</option>
+        <option value="">{{ tr('web_status_all') }}</option>
+        <option value="pending" {% if filter_status == 'pending' %}selected{% endif %}>{{ 'pending' | badge(web_lang) }}</option>
+        <option value="approved" {% if filter_status == 'approved' %}selected{% endif %}>{{ 'approved' | badge(web_lang) }}</option>
+        <option value="rejected" {% if filter_status == 'rejected' %}selected{% endif %}>{{ 'rejected' | badge(web_lang) }}</option>
       </select>
-      <button class="btn btn-ghost btn-sm" type="submit">Lọc</button>
+      <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_btn_filter') }}</button>
     </form>
   </div>
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Mã nạp</th><th>Khách</th><th>Số tiền</th><th>Kênh / TxID</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+      <thead>
+        <tr>
+          <th>{{ tr('web_dash_col_dep_code') }}</th>
+          <th>{{ tr('web_col_customer') }}</th>
+          <th>{{ tr('web_col_amount') }}</th>
+          <th>{{ tr('web_deps_col_channel') }}</th>
+          <th>{{ tr('web_col_status') }}</th>
+          <th>{{ tr('web_col_actions') }}</th>
+        </tr>
+      </thead>
       <tbody>
       {% for d in deposits %}
         <tr>
           <td>
             <code>{{ d.deposit_code }}</code>
-            <div style="font-size:11px;color:var(--text-muted)">{{ d.created_at | dt }}</div>
+            <div class="muted-sm">{{ d.created_at | dt }}</div>
           </td>
-          <td>{{ d.user.full_name if d.user else ('U#' ~ d.user_id) }}</td>
           <td>
-            <strong>{{ (d.actual_amount or d.amount) | vnd }}</strong>
+            <strong>{{ d.user.full_name if d.user else ('U#' ~ d.user_id) }}</strong>
+            {% if d.user and d.user.username %}<div class="muted-sm">@{{ d.user.username }}</div>{% endif %}
+          </td>
+          <td>
+            <strong>{{ (d.actual_amount or d.amount) | vnd(web_lang) }}</strong>
             {% if d.actual_amount and d.actual_amount != d.amount %}
-              <div style="font-size:11px;color:var(--text-muted)">Tạo: {{ d.amount | vnd }}</div>
+              <div class="muted-sm">{{ tr('web_deps_created_amt', amt=(d.amount | vnd(web_lang))) }}</div>
             {% endif %}
           </td>
           <td>
-            <span class="pill pill-blue">{{ d.method | upper }}</span>
-            {% if d.provider_tx_id %}<div style="font-size:11px;color:var(--text-muted)">{{ d.provider_tx_id }}</div>{% endif %}
-            {% if d.note %}<div style="font-size:11px;color:var(--text-muted)">{{ d.note }}</div>{% endif %}
+            <div class="inline-form" style="margin-bottom:4px;">
+              <span class="pill pill-blue">{{ d.method | upper }}</span>
+              {% if d.receipt_file_id %}
+                <span class="pill pill-purple" title="{{ d.receipt_file_id }}">{{ tr('web_deps_receipt_badge') }}</span>
+              {% endif %}
+            </div>
+            {% if d.provider_tx_id %}<div class="muted-sm">TxID: <code>{{ d.provider_tx_id }}</code></div>{% endif %}
+            {% if d.note %}<div class="muted-sm">{{ d.note }}</div>{% endif %}
           </td>
           <td>
             <span class="pill {% if d.status == 'approved' %}pill-green{% elif d.status == 'pending' %}pill-amber{% else %}pill-red{% endif %}">
-              {{ d.status | badge }}
+              {{ d.status | badge(web_lang) }}
             </span>
           </td>
-          <td>
+          <td style="min-width:260px;">
             {% if d.status == 'pending' %}
-              <div class="inline-form">
-                <form method="post" action="/admin/deposits/{{ d.id }}/approve" class="inline-form">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <input name="actual_amount" placeholder="Thực nhận ({{ d.amount }})" style="width:130px;">
-                  <button class="btn btn-success btn-sm" type="submit">✅ Duyệt</button>
-                </form>
-                <form method="post" action="/admin/deposits/{{ d.id }}/reject">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button class="btn btn-danger btn-sm" type="submit">❌ Từ chối</button>
-                </form>
-              </div>
+              <form method="post" action="/admin/deposits/{{ d.id }}/approve" class="inline-form" style="margin-bottom:6px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="number" name="actual_amount" min="1" placeholder="{{ tr('web_deps_actual_ph', amt=d.amount) }}" style="width:140px;">
+                <button class="btn btn-success btn-sm" type="submit">{{ tr('web_deps_btn_approve') }}</button>
+              </form>
+              <form method="post" action="/admin/deposits/{{ d.id }}/reject" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input name="reason" placeholder="{{ tr('web_deps_reject_reason_ph') }}" style="width:165px;">
+                <button class="btn btn-danger btn-sm" type="submit">{{ tr('web_deps_btn_reject') }}</button>
+              </form>
             {% else %}
-              <span style="font-size:12px;color:var(--text-muted)">{{ d.processed_at | dt }}</span>
+              <span class="muted-sm">{{ d.processed_at | dt }}</span>
             {% endif %}
           </td>
         </tr>
       {% else %}
-        <tr><td colspan="6" style="color:var(--text-muted)">Chưa có giao dịch nạp tiền nào.</td></tr>
+        <tr><td colspan="6" class="muted">{{ tr('web_deps_empty') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pager and pager.total_pages > 1 %}
+    {% set qs_st = '&status=' ~ (filter_status | urlencode) %}
+    <div class="pagination">
+      <span class="page-info">{{ tr('web_pager_info', page=pager.page, total_pages=pager.total_pages, total=pager.total) }}</span>
+      <div class="page-links">
+        {% if pager.has_prev %}
+          <a class="btn btn-ghost btn-sm" href="/admin/deposits?page={{ pager.prev_page }}{{ qs_st }}">{{ tr('web_pager_prev') }}</a>
+        {% endif %}
+        {% for pnum in pager.pages %}
+          {% if pnum is none %}
+            <span class="page-ellipsis">…</span>
+          {% else %}
+            <a class="btn {% if pnum == pager.page %}btn-primary{% else %}btn-ghost{% endif %} btn-sm" href="/admin/deposits?page={{ pnum }}{{ qs_st }}">{{ pnum }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if pager.has_next %}
+          <a class="btn btn-ghost btn-sm" href="/admin/deposits?page={{ pager.next_page }}{{ qs_st }}">{{ tr('web_pager_next') }}</a>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+</div>
+
+<div class="card" data-tab-panel="wallet">
+  <div class="card-header"><div class="card-title">{{ tr('web_wallet_ledger_title') }}</div></div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ tr('web_col_id') }}</th>
+          <th>{{ tr('web_ledger_col_user') }}</th>
+          <th>{{ tr('web_col_type') }}</th>
+          <th>{{ tr('web_ledger_col_change') }}</th>
+          <th>{{ tr('web_ledger_col_before_after') }}</th>
+          <th>{{ tr('web_col_desc') }}</th>
+          <th>{{ tr('web_col_time') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for tx in ledger %}
+        {% set u = user_map.get(tx.user_id) %}
+        <tr>
+          <td>#{{ tx.id }}</td>
+          <td>
+            <a href="/admin/users/{{ tx.user_id }}">U#{{ tx.user_id }}</a>
+            {% if u %}<div class="muted-sm">{{ u.full_name }}</div>{% endif %}
+          </td>
+          <td><span class="pill pill-gray">{{ tx.tx_type }}</span></td>
+          <td class="{% if tx.amount > 0 %}delta-pos{% else %}delta-neg{% endif %}">
+            {{ '+' if tx.amount > 0 else '' }}{{ tx.amount | vnd(web_lang) }}
+          </td>
+          <td>{{ tx.balance_before | vnd(web_lang) }} → <strong>{{ tx.balance_after | vnd(web_lang) }}</strong></td>
+          <td>{{ tx.description }}</td>
+          <td>{{ tx.created_at | dt }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">{{ tr('web_wallet_ledger_empty') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
 </div>
 
-<div class="card">
-  <div class="card-header"><div class="card-title">📒 Sổ cái biến động số dư gần nhất (Audit Ledger)</div></div>
+<div class="card" data-tab-panel="points">
+  <div class="card-header"><div class="card-title">{{ tr('web_points_ledger_title') }}</div></div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>ID</th><th>User</th><th>Loại</th><th>Biến động</th><th>Trước → Sau</th><th>Mô tả</th><th>Thời gian</th></tr></thead>
-      <tbody>
-      {% for tx in ledger %}
+      <thead>
         <tr>
-          <td>#{{ tx.id }}</td>
-          <td>U#{{ tx.user_id }}</td>
-          <td><span class="pill pill-gray">{{ tx.tx_type }}</span></td>
-          <td style="font-weight:700;color:{% if tx.amount > 0 %}#86efac{% else %}#fca5a5{% endif %}">
-            {{ '+' if tx.amount > 0 else '' }}{{ tx.amount | vnd }}
+          <th>{{ tr('web_col_id') }}</th>
+          <th>{{ tr('web_ledger_col_user') }}</th>
+          <th>{{ tr('web_col_type') }}</th>
+          <th>{{ tr('web_points_col_delta') }}</th>
+          <th>{{ tr('web_ledger_col_before_after') }}</th>
+          <th>{{ tr('web_col_desc') }}</th>
+          <th>{{ tr('web_col_time') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for ptx in point_ledger %}
+        {% set u = user_map.get(ptx.user_id) %}
+        <tr>
+          <td>#{{ ptx.id }}</td>
+          <td>
+            <a href="/admin/users/{{ ptx.user_id }}">U#{{ ptx.user_id }}</a>
+            {% if u %}<div class="muted-sm">{{ u.full_name }}</div>{% endif %}
           </td>
-          <td>{{ tx.balance_before | vnd }} → <strong>{{ tx.balance_after | vnd }}</strong></td>
-          <td>{{ tx.description }}</td>
-          <td>{{ tx.created_at | dt }}</td>
+          <td><span class="pill pill-amber">{{ ptx.tx_type }}</span></td>
+          <td class="{% if ptx.points > 0 %}delta-pos{% else %}delta-neg{% endif %}">
+            {{ '+' if ptx.points > 0 else '' }}{{ ptx.points }} {{ tr('web_points_unit') }}
+          </td>
+          <td>{{ ptx.points_before }} → <strong>{{ ptx.points_after }}</strong></td>
+          <td>{{ ptx.description }}</td>
+          <td>{{ ptx.created_at | dt }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" style="color:var(--text-muted)">Chưa có giao dịch sổ cái nào.</td></tr>
+        <tr><td colspan="7" class="muted">{{ tr('web_points_ledger_empty') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
