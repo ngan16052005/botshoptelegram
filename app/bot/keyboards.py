@@ -11,6 +11,7 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
 from app.bot.i18n_admin import ta
+from app.bot.i18n_storefront import ts
 from app.bot.utils import fmt_vnd
 from app.i18n import btn_texts, t
 from app.models import Category, Coupon, Deposit, Order, Ticket, User
@@ -76,10 +77,35 @@ def cancel_inline_kb(back_cb: str = "home", lang: str = "vi") -> InlineKeyboardM
     return kb.as_markup()
 
 
+def welcome_quick_kb(lang: str = "vi") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=ts("kb_checkin", lang), callback_data="checkin:do"))
+    kb.row(
+        InlineKeyboardButton(text=ts("kb_bestsellers", lang), callback_data="shop:best"),
+        InlineKeyboardButton(text=ts("kb_favorites", lang), callback_data="shop:favs"),
+    )
+    return kb.as_markup()
+
+
+def checkin_result_kb(lang: str = "vi") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=t("kb_shop_cats", lang), callback_data="shop:cats"),
+        InlineKeyboardButton(text=ts("kb_redeem_points", lang), callback_data="aff:menu"),
+    )
+    kb.row(InlineKeyboardButton(text=ts("kb_home", lang), callback_data="home"))
+    return kb.as_markup()
+
+
 # --- Shop & Product Keyboards ---
 
 def categories_kb(categories: list[tuple[Category, int]], lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=ts("kb_bestsellers", lang), callback_data="shop:best"),
+        InlineKeyboardButton(text=ts("kb_deals", lang), callback_data="shop:deals"),
+        InlineKeyboardButton(text=ts("kb_favorites", lang), callback_data="shop:favs"),
+    )
     for cat, count in categories:
         kb.row(
             InlineKeyboardButton(
@@ -100,6 +126,7 @@ def products_list_kb(
     page: int = 0,
     page_size: int = 8,
     lang: str = "vi",
+    nav_prefix: str | None = None,
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     start = page * page_size
@@ -115,21 +142,27 @@ def products_list_kb(
         if pws.is_digital and pws.available_stock <= 0:
             stock_tag = t("stock_tag_empty", lang)
         icon = "⚡" if pws.is_digital else "🛠️"
+        disc_tag = ""
+        if p.original_price and p.original_price > p.price:
+            pct = int(((p.original_price - p.price) * 100) // p.original_price)
+            if pct > 0:
+                disc_tag = f" (-{pct}%)"
         kb.row(
             InlineKeyboardButton(
-                text=f"{icon} {p.name} • {fmt_vnd(p.price, lang)} [{stock_tag}]",
+                text=f"{icon} {p.name} • {fmt_vnd(p.price, lang)}{disc_tag} [{stock_tag}]",
                 callback_data=f"prod:{p.id}",
             )
         )
 
+    cb_base = nav_prefix if nav_prefix is not None else f"cat:{category_id}"
     nav_btns: list[InlineKeyboardButton] = []
     if page > 0:
         nav_btns.append(
-            InlineKeyboardButton(text=t("kb_prev_page", lang), callback_data=f"cat:{category_id}:{page - 1}")
+            InlineKeyboardButton(text=t("kb_prev_page", lang), callback_data=f"{cb_base}:{page - 1}")
         )
     if start + page_size < len(items):
         nav_btns.append(
-            InlineKeyboardButton(text=t("kb_next_page", lang), callback_data=f"cat:{category_id}:{page + 1}")
+            InlineKeyboardButton(text=t("kb_next_page", lang), callback_data=f"{cb_base}:{page + 1}")
         )
     if nav_btns:
         kb.row(*nav_btns)
@@ -141,7 +174,13 @@ def products_list_kb(
     return kb.as_markup()
 
 
-def product_detail_kb(pws: ProductWithStock, lang: str = "vi") -> InlineKeyboardMarkup:
+def product_detail_kb(
+    pws: ProductWithStock,
+    lang: str = "vi",
+    is_fav: bool = False,
+    review_count: int = 0,
+    restock_subscribed: bool = False,
+) -> InlineKeyboardMarkup:
     p = pws.product
     kb = InlineKeyboardBuilder()
     if pws.in_stock:
@@ -151,6 +190,27 @@ def product_detail_kb(pws: ProductWithStock, lang: str = "vi") -> InlineKeyboard
         )
     else:
         kb.row(InlineKeyboardButton(text=t("kb_out_of_stock", lang), callback_data="noop"))
+        if pws.is_digital:
+            restock_text = (
+                ts("kb_restock_subscribed", lang)
+                if restock_subscribed
+                else ts("kb_restock_sub", lang)
+            )
+            kb.row(
+                InlineKeyboardButton(
+                    text=restock_text,
+                    callback_data=f"restock:sub:{p.id}",
+                )
+            )
+
+    fav_text = ts("kb_fav_remove", lang) if is_fav else ts("kb_fav_add", lang)
+    kb.row(
+        InlineKeyboardButton(text=fav_text, callback_data=f"fav:toggle:{p.id}"),
+        InlineKeyboardButton(
+            text=ts("kb_reviews_count", lang, count=review_count),
+            callback_data=f"rev:list:{p.id}",
+        ),
+    )
 
     kb.row(
         InlineKeyboardButton(text=t("kb_back", lang), callback_data=f"cat:{p.category_id}:0"),
@@ -187,9 +247,20 @@ def quick_buy_qty_kb(product_id: int, max_allowed: int, lang: str = "vi") -> Inl
 
 
 def quick_buy_confirm_kb(
-    product_id: int, qty: int, has_coupon: bool = False, lang: str = "vi"
+    product_id: int,
+    qty: int,
+    has_coupon: bool = False,
+    lang: str = "vi",
+    shortfall_amount: int = 0,
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
+    if shortfall_amount > 0:
+        kb.row(
+            InlineKeyboardButton(
+                text=ts("kb_depexact", lang, amount=fmt_vnd(shortfall_amount, lang)),
+                callback_data=f"depexact:{shortfall_amount}",
+            )
+        )
     kb.row(
         InlineKeyboardButton(
             text=t("kb_confirm_pay", lang),
@@ -204,6 +275,85 @@ def quick_buy_confirm_kb(
         InlineKeyboardButton(text=t("kb_topup_more", lang), callback_data="wallet:deposit"),
     )
     kb.row(InlineKeyboardButton(text=t("kb_cancel", lang), callback_data=f"prod:{product_id}"))
+    return kb.as_markup()
+
+
+def checkout_success_review_kb(
+    order_id: int, product_id: int, lang: str = "vi"
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=ts("kb_review_product", lang),
+            callback_data=f"rev:start:{order_id}:{product_id}",
+        )
+    )
+    return kb.as_markup()
+
+
+# --- Product Reviews Keyboards ---
+
+def product_reviews_kb(product_id: int, lang: str = "vi") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=t("kb_back_prod", lang), callback_data=f"prod:{product_id}"),
+        InlineKeyboardButton(text=t("kb_shop_cats", lang), callback_data="shop:cats"),
+    )
+    return kb.as_markup()
+
+
+def review_star_picker_kb(
+    order_id: int, product_id: int, lang: str = "vi"
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text="1⭐", callback_data=f"rev:rate:{order_id}:{product_id}:1"),
+        InlineKeyboardButton(text="2⭐", callback_data=f"rev:rate:{order_id}:{product_id}:2"),
+        InlineKeyboardButton(text="3⭐", callback_data=f"rev:rate:{order_id}:{product_id}:3"),
+    )
+    kb.row(
+        InlineKeyboardButton(text="4⭐", callback_data=f"rev:rate:{order_id}:{product_id}:4"),
+        InlineKeyboardButton(text="5⭐", callback_data=f"rev:rate:{order_id}:{product_id}:5"),
+    )
+    kb.row(
+        InlineKeyboardButton(text=ts("kb_rev_back_order", lang), callback_data=f"ord:{order_id}")
+    )
+    return kb.as_markup()
+
+
+def review_comment_kb(
+    order_id: int, product_id: int, rating: int, lang: str = "vi"
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=ts("kb_rev_skip", lang),
+            callback_data=f"rev:skip:{order_id}:{product_id}:{rating}",
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text=t("kb_cancel", lang),
+            callback_data=f"rev:cancel:{order_id}",
+        )
+    )
+    return kb.as_markup()
+
+
+def review_submitted_kb(
+    product_id: int, order_id: int, lang: str = "vi"
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=ts("kb_rev_view_list", lang),
+            callback_data=f"rev:list:{product_id}",
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(text=t("kb_back_prod", lang), callback_data=f"prod:{product_id}"),
+        InlineKeyboardButton(text=ts("kb_rev_back_order", lang), callback_data=f"ord:{order_id}"),
+    )
     return kb.as_markup()
 
 

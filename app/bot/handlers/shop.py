@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
+from app.bot.i18n_storefront import ts
 from app.bot.keyboards import (
     BTNS_SEARCH,
     BTNS_SHOP,
     cancel_inline_kb,
     categories_kb,
+    checkout_success_review_kb,
     product_detail_kb,
     products_list_kb,
     quick_buy_confirm_kb,
@@ -28,19 +32,53 @@ from app.bot.utils import (
     product_type_label,
     safe_edit_or_send,
 )
-from app.i18n import t
+from app.i18n import normalize_lang, t
 from app.models import User
 from app.services.catalog_service import (
     ProductWithStock,
     get_product_with_stock,
+    list_bestseller_products,
     list_categories,
+    list_discounted_products,
     list_products,
 )
 from app.services.coupon_service import CouponError, validate_and_calculate_coupon
+from app.services.engagement_service import (
+    get_product_rating_summary,
+    get_user_vip_tier,
+    is_favorite,
+    is_restock_subscribed,
+    list_user_favorites,
+    subscribe_restock,
+    toggle_favorite,
+)
 from app.services.order_service import CheckoutResult, OrderError, OutOfStockError, checkout_items
 from app.services.user_service import InsufficientBalanceError, get_user_by_id
 
 router = Router(name="shop")
+
+
+def _parse_int(raw: str) -> int | None:
+    try:
+        return int(raw.strip())
+    except (AttributeError, ValueError):
+        return None
+
+
+def _parse_positive_int(raw: str) -> int | None:
+    val = _parse_int(raw)
+    if val is None or val <= 0:
+        return None
+    return val
+
+
+def _parse_tab_page(data: str, base: str) -> int | None:
+    if data == base:
+        return 0
+    parts = data.split(":")
+    if len(parts) != 3:
+        return None
+    return _parse_int(parts[2])
 
 
 async def send_checkout_success(
@@ -53,16 +91,38 @@ async def send_checkout_success(
     order = result.order
     msg_obj = target.message if isinstance(target, CallbackQuery) else target
 
-    disc = (
-        t(
-            "checkout_disc_suffix",
-            lang,
-            discount=fmt_vnd(order.discount_amount, lang),
-            coupon=esc(order.coupon_code),
-        )
-        if order.discount_amount > 0
-        else ""
-    )
+    vip_disc = max(0, int(getattr(result, "vip_discount", 0) or 0))
+    if order.discount_amount > 0:
+        if vip_disc > 0 and order.coupon_code:
+            disc = ts(
+                "checkout_disc_vip_and_coupon",
+                lang,
+                total_disc=fmt_vnd(order.discount_amount, lang),
+                vip_disc=fmt_vnd(vip_disc, lang),
+                coupon=esc(order.coupon_code),
+            )
+        elif vip_disc > 0:
+            disc = ts(
+                "checkout_disc_vip_only",
+                lang,
+                vip_disc=fmt_vnd(vip_disc, lang),
+            )
+        elif order.coupon_code:
+            disc = t(
+                "checkout_disc_suffix",
+                lang,
+                discount=fmt_vnd(order.discount_amount, lang),
+                coupon=esc(order.coupon_code),
+            )
+        else:
+            disc = ts(
+                "checkout_disc_generic",
+                lang,
+                discount=fmt_vnd(order.discount_amount, lang),
+            )
+    else:
+        disc = ""
+
     header = t(
         "checkout_success_header",
         lang,
@@ -71,6 +131,12 @@ async def send_checkout_success(
         disc=disc,
         balance=fmt_vnd(result.buyer.balance, lang),
     )
+
+    review_kb: InlineKeyboardMarkup | None = None
+    if order.status == "completed":
+        first_pid = next((it.product_id for it in result.items if it.product_id is not None), None)
+        if first_pid is not None:
+            review_kb = checkout_success_review_kb(order.id, first_pid, lang=lang)
 
     digital_blocks: list[str] = []
     total_digital_lines = 0
@@ -92,22 +158,22 @@ async def send_checkout_success(
         if total_digital_lines <= 10 and len(combined) <= 2800:
             header += t("checkout_digital_inline", lang, content=esc(combined))
             if msg_obj:
-                await msg_obj.answer(header)
+                await msg_obj.answer(header, reply_markup=review_kb)
         else:
             header += t("checkout_digital_file_notice", lang, count=total_digital_lines)
             if msg_obj:
-                await msg_obj.answer(header)
+                await msg_obj.answer(header, reply_markup=review_kb)
                 doc = build_text_document(f"{order.order_code}.txt", combined)
                 await msg_obj.answer_document(
                     doc, caption=t("checkout_digital_file_caption", lang, code=order.order_code)
                 )
     else:
         if msg_obj:
-            await msg_obj.answer(header)
+            await msg_obj.answer(header, reply_markup=review_kb)
 
     bot = target.bot
-    order.user = result.buyer
-    order.items = result.items
+    set_committed_value(order, "user", result.buyer)
+    set_committed_value(order, "items", list(result.items))
     await notify_new_order_to_admins(bot, order)
 
     if result.referrer_tg_id and (result.commission_points > 0 or result.commission_amount > 0):
@@ -137,7 +203,11 @@ async def send_checkout_success(
             )
 
 
-def _format_product_card(pws: ProductWithStock, lang: str) -> str:
+def _format_product_card(
+    pws: ProductWithStock,
+    lang: str,
+    rating_summary: tuple[float, int] | None = None,
+) -> str:
     p = pws.product
     price_line = f"<b>{fmt_vnd(p.price, lang)}</b>"
     if p.original_price and p.original_price > p.price:
@@ -155,11 +225,100 @@ def _format_product_card(pws: ProductWithStock, lang: str) -> str:
         t("prod_card_price", lang, val=price_line),
         t("prod_card_stock", lang, stock=stock_line, sold=p.sold_count),
     ]
+    if rating_summary is not None and rating_summary[1] > 0:
+        avg, cnt = rating_summary
+        lines.append(ts("prod_card_rating", lang, avg=f"{avg:.1f}", count=cnt))
     if p.warranty_note:
         lines.append(t("prod_card_warranty", lang, val=esc(p.warranty_note)))
     if p.description:
         lines.append(t("prod_card_desc", lang, val=esc(p.description)))
     return "\n".join(lines)
+
+
+async def _render_product_detail(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: User,
+    pws: ProductWithStock,
+    lang: str,
+    *,
+    allow_send_photo: bool = True,
+) -> None:
+    rating_summary = await get_product_rating_summary(session, pws.product.id)
+    fav = await is_favorite(session, db_user.id, pws.product.id)
+    restock_sub = (
+        await is_restock_subscribed(session, db_user.id, pws.product.id)
+        if (not pws.in_stock and pws.is_digital)
+        else False
+    )
+    card = _format_product_card(pws, lang, rating_summary=rating_summary)
+    kb = product_detail_kb(
+        pws,
+        lang=lang,
+        is_fav=fav,
+        review_count=rating_summary[1],
+        restock_subscribed=restock_sub,
+    )
+    msg = callback.message
+    if allow_send_photo and pws.product.image_url and msg is not None:
+        try:
+            await msg.answer_photo(
+                photo=pws.product.image_url,
+                caption=card,
+                reply_markup=kb,
+            )
+            return
+        except Exception:
+            pass
+    if (
+        not allow_send_photo
+        and msg is not None
+        and isinstance(msg, Message)
+        and msg.photo
+    ):
+        try:
+            await msg.edit_caption(caption=card, reply_markup=kb)
+            return
+        except TelegramBadRequest as exc:
+            if "message is not modified" in str(exc).lower():
+                return
+        except Exception:
+            pass
+    await safe_edit_or_send(callback, card, reply_markup=kb)
+
+
+async def _render_product_collection(
+    callback: CallbackQuery,
+    items: list[ProductWithStock],
+    *,
+    nav_prefix: str,
+    title_key: str,
+    empty_key: str,
+    page: int,
+    lang: str,
+) -> None:
+    if not items:
+        await safe_edit_or_send(
+            callback,
+            ts(empty_key, lang),
+            reply_markup=cancel_inline_kb("shop:cats", lang=lang),
+        )
+        return
+    page_size = 8
+    total_pages = max(1, (len(items) + page_size - 1) // page_size)
+    clamped_page = max(0, min(page, total_pages - 1))
+    await safe_edit_or_send(
+        callback,
+        ts(title_key, lang, count=len(items)),
+        reply_markup=products_list_kb(
+            items,
+            category_id=0,
+            page=clamped_page,
+            page_size=page_size,
+            lang=lang,
+            nav_prefix=nav_prefix,
+        ),
+    )
 
 
 async def _show_categories(
@@ -191,6 +350,76 @@ async def cb_shop_cats(
     await state.clear()
     await callback.answer()
     await _show_categories(callback, session, lang)
+
+
+@router.callback_query((F.data == "shop:best") | F.data.startswith("shop:best:"))
+async def cb_shop_bestsellers(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, lang: str
+) -> None:
+    page = _parse_tab_page(callback.data or "shop:best", "shop:best")
+    if page is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
+    await state.clear()
+    await callback.answer()
+    items = await list_bestseller_products(session, limit=24)
+    await _render_product_collection(
+        callback,
+        items,
+        nav_prefix="shop:best",
+        title_key="shop_best_title",
+        empty_key="shop_best_empty",
+        page=page,
+        lang=lang,
+    )
+
+
+@router.callback_query((F.data == "shop:deals") | F.data.startswith("shop:deals:"))
+async def cb_shop_deals(
+    callback: CallbackQuery, state: FSMContext, session: AsyncSession, lang: str
+) -> None:
+    page = _parse_tab_page(callback.data or "shop:deals", "shop:deals")
+    if page is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
+    await state.clear()
+    await callback.answer()
+    items = await list_discounted_products(session, limit=24)
+    await _render_product_collection(
+        callback,
+        items,
+        nav_prefix="shop:deals",
+        title_key="shop_deals_title",
+        empty_key="shop_deals_empty",
+        page=page,
+        lang=lang,
+    )
+
+
+@router.callback_query((F.data == "shop:favs") | F.data.startswith("shop:favs:"))
+async def cb_shop_favorites(
+    callback: CallbackQuery,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: User,
+    lang: str,
+) -> None:
+    page = _parse_tab_page(callback.data or "shop:favs", "shop:favs")
+    if page is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
+    await state.clear()
+    await callback.answer()
+    items = await list_user_favorites(session, db_user.id)
+    await _render_product_collection(
+        callback,
+        items,
+        nav_prefix="shop:favs",
+        title_key="shop_favs_title",
+        empty_key="shop_favs_empty",
+        page=page,
+        lang=lang,
+    )
 
 
 @router.message(F.text.in_(BTNS_SEARCH))
@@ -239,9 +468,12 @@ async def msg_search_exec(
 async def cb_category_products(
     callback: CallbackQuery, session: AsyncSession, lang: str
 ) -> None:
-    parts = callback.data.split(":")  # type: ignore[union-attr]
-    cat_id = int(parts[1])
-    page = int(parts[2]) if len(parts) > 2 else 0
+    parts = (callback.data or "").split(":")
+    cat_id = _parse_int(parts[1]) if len(parts) >= 2 else None
+    page = _parse_int(parts[2]) if len(parts) >= 3 else 0
+    if cat_id is None or cat_id < 0 or page is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
     await callback.answer()
 
     items = await list_products(
@@ -257,6 +489,8 @@ async def cb_category_products(
         )
         return
 
+    total_pages = max(1, (len(items) + 7) // 8)
+    clamped_page = max(0, min(page, total_pages - 1))
     title = (
         f"{items[0].category_emoji} <b>{esc(items[0].category_name)}</b>"
         if cat_id > 0
@@ -265,42 +499,106 @@ async def cb_category_products(
     await safe_edit_or_send(
         callback,
         f"{title}\n{t('cat_choose_prod', lang)}",
-        reply_markup=products_list_kb(items, category_id=cat_id, page=page, lang=lang),
+        reply_markup=products_list_kb(items, category_id=cat_id, page=clamped_page, lang=lang),
     )
 
 
 @router.callback_query(F.data.startswith("prod:"))
 async def cb_product_detail(
-    callback: CallbackQuery, state: FSMContext, session: AsyncSession, lang: str
+    callback: CallbackQuery,
+    state: FSMContext,
+    session: AsyncSession,
+    db_user: User,
+    lang: str,
 ) -> None:
+    parts = (callback.data or "").split(":")
+    prod_id = _parse_positive_int(parts[1]) if len(parts) == 2 else None
+    if prod_id is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
     await state.clear()
-    prod_id = int(callback.data.split(":")[1])  # type: ignore[union-attr]
     pws = await get_product_with_stock(session, prod_id)
     if pws is None or not pws.product.is_active:
         await callback.answer(t("prod_not_found", lang), show_alert=True)
         return
     await callback.answer()
+    await _render_product_detail(callback, session, db_user, pws, lang, allow_send_photo=True)
 
-    card = _format_product_card(pws, lang)
-    kb = product_detail_kb(pws, lang=lang)
-    if pws.product.image_url and callback.message:
-        try:
-            await callback.message.answer_photo(
-                photo=pws.product.image_url,
-                caption=card,
-                reply_markup=kb,
-            )
-            return
-        except Exception:
-            pass
-    await safe_edit_or_send(callback, card, reply_markup=kb)
+
+@router.callback_query(F.data.startswith("fav:toggle:"))
+async def cb_toggle_favorite(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: User,
+    lang: str,
+) -> None:
+    parts = (callback.data or "").split(":")
+    prod_id = _parse_positive_int(parts[2]) if len(parts) == 3 else None
+    if prod_id is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
+    pws = await get_product_with_stock(session, prod_id)
+    if pws is None or not pws.product.is_active:
+        await callback.answer(t("prod_not_found", lang), show_alert=True)
+        return
+    try:
+        added = await toggle_favorite(session, db_user.id, prod_id)
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+
+    await callback.answer(
+        ts("fav_added_alert" if added else "fav_removed_alert", lang),
+        show_alert=False,
+    )
+    await _render_product_detail(callback, session, db_user, pws, lang, allow_send_photo=False)
+
+
+@router.callback_query(F.data.startswith("restock:sub:"))
+async def cb_subscribe_restock(
+    callback: CallbackQuery,
+    session: AsyncSession,
+    db_user: User,
+    lang: str,
+) -> None:
+    parts = (callback.data or "").split(":")
+    prod_id = _parse_positive_int(parts[2]) if len(parts) == 3 else None
+    if prod_id is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
+    pws = await get_product_with_stock(session, prod_id)
+    if pws is None or not pws.product.is_active:
+        await callback.answer(t("prod_not_found", lang), show_alert=True)
+        return
+    if not pws.is_digital:
+        await callback.answer(ts("restock_digital_only", lang), show_alert=True)
+        return
+    if pws.in_stock:
+        await callback.answer(ts("restock_already_in_stock", lang), show_alert=True)
+        await _render_product_detail(callback, session, db_user, pws, lang, allow_send_photo=False)
+        return
+    try:
+        newly_subbed = await subscribe_restock(session, db_user.id, prod_id)
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+
+    await callback.answer(
+        ts("restock_sub_ok" if newly_subbed else "restock_sub_already", lang),
+        show_alert=False,
+    )
+    await _render_product_detail(callback, session, db_user, pws, lang, allow_send_photo=False)
 
 
 @router.callback_query(F.data.startswith("buy:"))
 async def cb_quick_buy_start(
     callback: CallbackQuery, state: FSMContext, session: AsyncSession, lang: str
 ) -> None:
-    prod_id = int(callback.data.split(":")[1])  # type: ignore[union-attr]
+    parts = (callback.data or "").split(":")
+    prod_id = _parse_positive_int(parts[1]) if len(parts) == 2 else None
+    if prod_id is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
     pws = await get_product_with_stock(session, prod_id)
     if pws is None or not pws.product.is_active:
         await callback.answer(t("prod_not_found", lang), show_alert=True)
@@ -341,21 +639,42 @@ async def _render_quick_buy_confirm(
         return
 
     subtotal = int(pws.product.price) * qty
-    discount = 0
+    vip_tier = get_user_vip_tier(int(getattr(db_user, "total_spent", 0) or 0))
+    vip_discount = (subtotal * vip_tier.discount_percent) // 100
+    vip_line = ""
+    if vip_discount > 0:
+        norm = normalize_lang(lang)
+        tier_name = vip_tier.name_en if norm == "en" else vip_tier.name_vi
+        vip_line = ts(
+            "quick_buy_vip_line",
+            norm,
+            emoji=vip_tier.emoji,
+            tier_name=tier_name,
+            pct=vip_tier.discount_percent,
+            discount=fmt_vnd(vip_discount, norm),
+        )
+
+    coupon_discount = 0
     coupon_line = ""
     if coupon_code:
         try:
-            c, discount = await validate_and_calculate_coupon(session, coupon_code, db_user.id, subtotal)
-            coupon_line = t("coupon_applied_line", lang, code=esc(c.code), discount=fmt_vnd(discount, lang))
+            c, coupon_discount = await validate_and_calculate_coupon(
+                session, coupon_code, db_user.id, subtotal
+            )
+            coupon_line = t(
+                "coupon_applied_line", lang, code=esc(c.code), discount=fmt_vnd(coupon_discount, lang)
+            )
         except CouponError as exc:
             coupon_line = t("coupon_invalid_line", lang, err=esc(str(exc)))
             coupon_code = None
 
-    total = max(0, subtotal - discount)
+    discount_amount = min(subtotal, vip_discount + coupon_discount)
+    total = max(0, subtotal - discount_amount)
+    missing = max(0, total - int(db_user.balance))
     status_balance = (
         t("balance_ok", lang)
-        if db_user.balance >= total
-        else t("balance_short", lang, missing=fmt_vnd(total - db_user.balance, lang))
+        if missing == 0
+        else t("balance_short", lang, missing=fmt_vnd(missing, lang))
     )
     text = t(
         "confirm_order_card",
@@ -365,7 +684,7 @@ async def _render_quick_buy_confirm(
         qty=qty,
         price=fmt_vnd(pws.product.price, lang),
         subtotal=fmt_vnd(subtotal, lang),
-        coupon_line=coupon_line,
+        coupon_line=f"{vip_line}{coupon_line}",
         total=fmt_vnd(total, lang),
         balance=fmt_vnd(db_user.balance, lang),
         balance_status=status_balance,
@@ -373,7 +692,13 @@ async def _render_quick_buy_confirm(
     await safe_edit_or_send(
         target,
         text,
-        reply_markup=quick_buy_confirm_kb(product_id, qty, has_coupon=bool(coupon_code), lang=lang),
+        reply_markup=quick_buy_confirm_kb(
+            product_id,
+            qty,
+            has_coupon=bool(coupon_code),
+            lang=lang,
+            shortfall_amount=missing,
+        ),
     )
 
 
@@ -385,8 +710,13 @@ async def cb_quick_buy_qty(
     db_user: User,
     lang: str,
 ) -> None:
-    _, pid_s, qty_s = callback.data.split(":")  # type: ignore[union-attr]
-    pid, qty = int(pid_s), int(qty_s)
+    parts = (callback.data or "").split(":")
+    pid = _parse_positive_int(parts[1]) if len(parts) == 3 else None
+    qty = _parse_positive_int(parts[2]) if len(parts) == 3 else None
+    if pid is None or qty is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
+    await state.set_state(None)
     await state.update_data(qb_product_id=pid, qb_qty=qty)
     data = await state.get_data()
     await callback.answer()
@@ -399,7 +729,11 @@ async def cb_quick_buy_qty(
 async def cb_quick_buy_custom_qty(
     callback: CallbackQuery, state: FSMContext, lang: str
 ) -> None:
-    pid = int(callback.data.split(":")[1])  # type: ignore[union-attr]
+    parts = (callback.data or "").split(":")
+    pid = _parse_positive_int(parts[1]) if len(parts) == 2 else None
+    if pid is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
     await state.set_state(ShopStates.quick_buy_custom_qty)
     await state.update_data(qb_product_id=pid)
     await callback.answer()
@@ -442,14 +776,19 @@ async def msg_quick_buy_custom_qty(
 async def cb_quick_buy_coupon(
     callback: CallbackQuery, state: FSMContext, lang: str
 ) -> None:
-    _, pid_s, qty_s = callback.data.split(":")  # type: ignore[union-attr]
+    parts = (callback.data or "").split(":")
+    pid = _parse_positive_int(parts[1]) if len(parts) == 3 else None
+    qty = _parse_positive_int(parts[2]) if len(parts) == 3 else None
+    if pid is None or qty is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
     await state.set_state(ShopStates.quick_buy_coupon)
-    await state.update_data(qb_product_id=int(pid_s), qb_qty=int(qty_s))
+    await state.update_data(qb_product_id=pid, qb_qty=qty)
     await callback.answer()
     await safe_edit_or_send(
         callback,
         t("enter_coupon_prompt", lang),
-        reply_markup=cancel_inline_kb(f"buyqty:{pid_s}:{qty_s}", lang=lang),
+        reply_markup=cancel_inline_kb(f"buyqty:{pid}:{qty}", lang=lang),
     )
 
 
@@ -476,8 +815,12 @@ async def cb_quick_buy_confirm(
     db_user: User,
     lang: str,
 ) -> None:
-    _, pid_s, qty_s = callback.data.split(":")  # type: ignore[union-attr]
-    pid, qty = int(pid_s), int(qty_s)
+    parts = (callback.data or "").split(":")
+    pid = _parse_positive_int(parts[1]) if len(parts) == 3 else None
+    qty = _parse_positive_int(parts[2]) if len(parts) == 3 else None
+    if pid is None or qty is None:
+        await callback.answer(ts("invalid_action", lang), show_alert=True)
+        return
     pws = await get_product_with_stock(session, pid)
     if pws is None or not pws.product.is_active:
         await callback.answer(t("prod_not_found", lang), show_alert=True)
