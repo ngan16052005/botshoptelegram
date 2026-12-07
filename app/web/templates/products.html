@@ -184,6 +184,7 @@
       <tbody>
       {% for pws in products %}
         {% set p = pws.product %}
+        {% set r = (rating_map or {}).get(p.id) %}
         <tr data-prod-row
             data-cat-id="{{ p.category_id }}"
             data-prod-type="{{ p.product_type }}"
@@ -192,6 +193,11 @@
           <td>
             <strong>{{ p.name }}</strong>
             <div class="muted-sm">{{ pws.category_emoji }} {{ pws.category_name }}</div>
+            {% if r and r[1] > 0 %}
+              <div style="margin-top:4px;">
+                <span class="pill pill-amber">⭐ {{ r[0] }} ({{ r[1] }})</span>
+              </div>
+            {% endif %}
           </td>
           <td>
             {% if pws.is_digital %}

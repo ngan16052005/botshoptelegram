@@ -37,6 +37,7 @@ from app.bot.notifications import (
     notify_deposit_rejected,
     notify_order_fulfilled,
     notify_order_refunded,
+    notify_restock_available,
     notify_ticket_reply_to_user,
     notify_user,
 )
@@ -74,6 +75,10 @@ from app.services.coupon_service import (
     delete_coupon,
     list_coupons,
     toggle_coupon,
+)
+from app.services.engagement_service import (
+    get_products_rating_map,
+    pop_restock_subscribers,
 )
 from app.services.order_service import (
     OrderError,
@@ -373,6 +378,7 @@ async def admin_products_page(
     settings_map = await get_all_settings(session)
     categories = await list_categories(session, active_only=False)
     products = await list_products(session, active_only=False, limit=300)
+    rating_map = await get_products_rating_map(session, [p.product.id for p in products])
     return templates.TemplateResponse(
         request,
         "products.html",
@@ -383,6 +389,7 @@ async def admin_products_page(
             settings_map["shop_name"],
             categories=categories,
             products=products,
+            rating_map=rating_map,
         ),
     )
 
@@ -736,16 +743,45 @@ async def web_import_stock(
 
     try:
         res = await bulk_import_stock(session, product_id, combined, deduplicate=True)
+        subscribers: list[tuple[int, str]] = []
+        prod_name = ""
+        prod_price = 0
+        if res.added > 0:
+            prod = await session.get(Product, product_id)
+            if prod is not None:
+                prod_name = prod.name
+                prod_price = int(prod.price)
+                subscribers = await pop_restock_subscribers(session, product_id)
         await session.commit()
+
+        notified = 0
+        if subscribers:
+            bot = getattr(request.app.state, "bot", None)
+            notified = await notify_restock_available(
+                bot,
+                subscribers=subscribers,
+                product_id=product_id,
+                product_name=prod_name,
+                price=prod_price,
+                added_count=res.added,
+            )
+
+        flash_msg = wt(
+            "flash_stock_imported",
+            wlang,
+            added=res.added,
+            dups=res.duplicates,
+            avail=res.total_available,
+        )
+        if subscribers:
+            if wlang == "en":
+                flash_msg += f" • 🔔 Notified {notified}/{len(subscribers)} restock subscriber(s)"
+            else:
+                flash_msg += f" • 🔔 Đã báo có hàng tới {notified}/{len(subscribers)} khách đăng ký"
+
         return _redirect_msg(
             f"/admin/stock?product_id={product_id}",
-            wt(
-                "flash_stock_imported",
-                wlang,
-                added=res.added,
-                dups=res.duplicates,
-                avail=res.total_available,
-            ),
+            flash_msg,
         )
     except ValueError as exc:
         return _redirect_msg("/admin/stock", str(exc), kind="err")

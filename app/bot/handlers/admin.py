@@ -44,6 +44,7 @@ from app.bot.notifications import (
     notify_deposit_rejected,
     notify_order_fulfilled,
     notify_order_refunded,
+    notify_restock_available,
     notify_ticket_reply_to_user,
     notify_user,
 )
@@ -59,7 +60,7 @@ from app.bot.utils import (
     status_badge,
 )
 from app.config import get_settings
-from app.i18n import t
+from app.i18n import normalize_lang, t
 from app.models import Category, Deposit, Order, Product, User
 from app.services.broadcast_service import send_broadcast
 from app.services.catalog_service import (
@@ -80,6 +81,7 @@ from app.services.coupon_service import (
     list_coupons,
     toggle_coupon,
 )
+from app.services.engagement_service import pop_restock_subscribers
 from app.services.order_service import (
     OrderError,
     fulfill_manual_order,
@@ -1592,9 +1594,48 @@ async def msg_admin_stock_in(
         await message.answer(f"❌ {esc(str(exc))}")
         return
 
+    subscribers: list[tuple[int, str]] = []
+    prod_name = ""
+    prod_price = 0
+    if res.added > 0:
+        prod = await session.get(Product, pid)
+        if prod is not None:
+            prod_name = prod.name
+            prod_price = int(prod.price)
+            subscribers = await pop_restock_subscribers(session, pid)
+
+    await session.commit()
+
+    notified = 0
+    if subscribers:
+        notified = await notify_restock_available(
+            message.bot,
+            subscribers=subscribers,
+            product_id=pid,
+            product_name=prod_name,
+            price=prod_price,
+            added_count=res.added,
+        )
+
     await state.clear()
+    reply_text = ta(
+        "stock_in_done",
+        lang,
+        added=res.added,
+        dups=res.duplicates,
+        total=res.total_available,
+    )
+    if subscribers and message.bot is not None:
+        if normalize_lang(lang, default="vi") == "en":
+            suffix = f"\n🔔 Sent back-in-stock alerts to {notified} subscriber(s)!"
+        else:
+            suffix = f"\n🔔 Đã gửi thông báo có hàng tới {notified} khách đăng ký!"
+        if notified < len(subscribers):
+            suffix += f" ({notified}/{len(subscribers)})"
+        reply_text += suffix
+
     await message.answer(
-        ta("stock_in_done", lang, added=res.added, dups=res.duplicates, total=res.total_available),
+        reply_text,
         reply_markup=_back_btn_kb(ta("kb_back_prod", lang), f"adm:prod:{pid}"),
     )
 

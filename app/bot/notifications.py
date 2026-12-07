@@ -3,12 +3,12 @@ from __future__ import annotations
 import logging
 
 from aiogram import Bot
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from app.bot.keyboards import admin_deposit_action_kb, admin_manual_order_kb, ticket_detail_kb
 from app.bot.utils import esc, fmt_vnd
 from app.config import get_settings
-from app.i18n import t
+from app.i18n import normalize_lang, t
 from app.models import Deposit, Order, Ticket
 
 logger = logging.getLogger(__name__)
@@ -296,3 +296,69 @@ async def notify_ticket_reply_to_user(
         t("notif_ticket_reply", user_lang, code=esc(ticket_code), reply=esc(reply_text)),
         reply_markup=kb.as_markup(),
     )
+
+
+async def notify_restock_available(
+    bot: Bot | None,
+    *,
+    subscribers: list[tuple[int, str]],
+    product_id: int,
+    product_name: str,
+    price: int,
+    added_count: int,
+) -> int:
+    if bot is None or not subscribers:
+        return 0
+
+    safe_name = esc(product_name)
+    qty = int(added_count)
+    sent = 0
+
+    for tg_id, raw_lang in subscribers:
+        lang = normalize_lang(raw_lang, default="vi")
+        price_str = fmt_vnd(price, lang)
+        if lang == "en":
+            text = (
+                f"🔔 <b>BACK IN STOCK!</b>\n"
+                f"• Product: <b>{safe_name}</b>\n"
+                f"• Price: <b>{price_str}</b>\n"
+                f"• Newly restocked: <b>+{qty}</b>\n\n"
+                f"Tap below to view and buy now before it sells out!"
+            )
+            btn_text = "⚡ View & Buy Now"
+        else:
+            text = (
+                f"🔔 <b>SẢN PHẨM ĐÃ CÓ HÀNG TRỞ LẠI!</b>\n"
+                f"• Sản phẩm: <b>{safe_name}</b>\n"
+                f"• Giá bán: <b>{price_str}</b>\n"
+                f"• Vừa nhập thêm: <b>+{qty}</b>\n\n"
+                f"Bấm nút bên dưới để xem và mua ngay kẻo hết hàng!"
+            )
+            btn_text = "⚡ Xem & Mua ngay"
+
+        markup = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [
+                    InlineKeyboardButton(
+                        text=btn_text,
+                        callback_data=f"prod:{product_id}",
+                    )
+                ]
+            ]
+        )
+        try:
+            await bot.send_message(
+                chat_id=int(tg_id),
+                text=text,
+                reply_markup=markup,
+            )
+            sent += 1
+        except Exception as exc:
+            logger.warning(
+                "Failed sending restock notification to %s for product #%s: %s",
+                tg_id,
+                product_id,
+                exc,
+            )
+
+    return sent
