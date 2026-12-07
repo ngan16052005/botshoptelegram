@@ -3,12 +3,13 @@ from __future__ import annotations
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.bot.i18n_buyer import tb
+from app.bot.i18n_storefront import ts
 from app.bot.keyboards import BTNS_ORDERS, cancel_inline_kb
 from app.bot.keyboards_buyer import (
     buyer_order_detail_kb,
@@ -127,6 +128,41 @@ def _format_order_detail(order: Order, lang: str) -> tuple[str, bool]:
         else:
             text += t("order_digital_long", lang)
     return text, has_payload
+
+
+def _build_order_detail_kb(
+    order: Order, has_digital_payload: bool, lang: str
+) -> InlineKeyboardMarkup:
+    base_kb = buyer_order_detail_kb(order, has_digital_payload=has_digital_payload, lang=lang)
+    if order.status != "completed":
+        return base_kb
+    seen_pids: set[int] = set()
+    unique_items = []
+    for it in order.items:
+        if it.product_id is not None and it.product_id not in seen_pids:
+            seen_pids.add(it.product_id)
+            unique_items.append(it)
+    if not unique_items:
+        return base_kb
+    review_rows: list[list[InlineKeyboardButton]] = []
+    for it in unique_items:
+        assert it.product_id is not None
+        if len(unique_items) == 1:
+            btn_text = ts("kb_order_review_single", lang)
+        else:
+            short = it.product_name[:22] + ("…" if len(it.product_name) > 22 else "")
+            btn_text = ts("kb_order_review_item", lang, name=short)
+        review_rows.append(
+            [
+                InlineKeyboardButton(
+                    text=btn_text,
+                    callback_data=f"rev:start:{order.id}:{it.product_id}",
+                )
+            ]
+        )
+    rows = list(base_kb.inline_keyboard)
+    new_rows = (rows[:-1] + review_rows + [rows[-1]]) if rows else review_rows
+    return InlineKeyboardMarkup(inline_keyboard=new_rows)
 
 
 async def _show_user_orders(
@@ -261,7 +297,7 @@ async def msg_orders_search_exec(
     text, has_payload = _format_order_detail(order, lang)
     await message.answer(
         text,
-        reply_markup=buyer_order_detail_kb(order, has_digital_payload=has_payload, lang=lang),
+        reply_markup=_build_order_detail_kb(order, has_digital_payload=has_payload, lang=lang),
     )
 
 
@@ -369,7 +405,7 @@ async def cb_order_detail(
     await safe_edit_or_send(
         callback,
         text,
-        reply_markup=buyer_order_detail_kb(order, has_digital_payload=has_payload, lang=lang),
+        reply_markup=_build_order_detail_kb(order, has_digital_payload=has_payload, lang=lang),
     )
 
 
