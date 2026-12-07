@@ -237,6 +237,7 @@ async def cb_deposit_custom(callback: CallbackQuery, state: FSMContext, lang: st
 @router.callback_query(F.data.startswith("depamt:"))
 async def cb_deposit_preset(
     callback: CallbackQuery,
+    state: FSMContext,
     session: AsyncSession,
     db_user: User,
     shop_settings: dict[str, str],
@@ -247,6 +248,7 @@ async def cb_deposit_preset(
     if amount is None:
         await callback.answer(tb("invalid_action", lang), show_alert=True)
         return
+    await state.set_state(None)
     await _send_deposit_invoice(callback, session, db_user, amount, shop_settings, lang)
 
 

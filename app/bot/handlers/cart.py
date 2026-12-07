@@ -316,8 +316,30 @@ async def cb_cart_dec(
     if pid is None:
         await callback.answer(tb("invalid_action", lang), show_alert=True)
         return
-    await update_cart_quantity(session, db_user.id, pid, delta=-1)
-    await callback.answer()
+    try:
+        await update_cart_quantity(session, db_user.id, pid, delta=-1)
+        await callback.answer()
+    except ValueError as exc:
+        existing = (
+            await session.execute(
+                select(CartItem).where(
+                    CartItem.user_id == db_user.id,
+                    CartItem.product_id == pid,
+                )
+            )
+        ).scalar_one_or_none()
+        pws = await get_product_with_stock(session, pid) if existing is not None else None
+        if existing is not None and pws is not None and pws.is_digital:
+            if pws.available_stock <= 0:
+                await session.delete(existing)
+            else:
+                existing.quantity = min(int(pws.available_stock), int(pws.product.max_qty))
+                existing.updated_at = utcnow()
+            await session.flush()
+            await callback.answer(str(exc), show_alert=False)
+        else:
+            await callback.answer(str(exc), show_alert=True)
+            return
     data = await state.get_data()
     await _render_cart(
         callback,

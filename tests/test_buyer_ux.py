@@ -21,6 +21,7 @@ from app.bot.handlers import wallet as wallet_handlers
 from app.bot.handlers.orders import BuyerOrderStates
 from app.bot.i18n_buyer import BUYER_MESSAGES, tb
 from app.bot.loader import create_dispatcher
+from app.bot.states import WalletStates
 from app.models import CartItem, Deposit, Order, StockItem, Ticket, utcnow
 from app.services.cart_service import add_to_cart, get_cart_summary
 from app.services.catalog_service import create_category, create_product
@@ -912,4 +913,63 @@ async def test_zero_double_callback_answer_across_cart_and_malformed_callbacks(
         await fn(*args)
         assert cb.answer.await_count == 1
         assert cb.answer.await_args.kwargs.get("show_alert") is True
+
+
+# --- 10. Regressions: cb_cart_dec Over-Stock Handling & cb_deposit_preset FSM Cleanup ---
+
+@pytest.mark.asyncio
+async def test_cart_dec_overstock_and_deposit_preset_fsm_cleanup(db_session: AsyncSession) -> None:
+    buyer, _ = await get_or_create_user(db_session, tg_id=68001, username="regu", full_name="Reg Buyer")
+    cat = await create_category(db_session, "Keys")
+    p_low = await create_product(db_session, category_id=cat.id, name="Key Low", price=10000)
+    p_zero = await create_product(db_session, category_id=cat.id, name="Key Gone", price=10000)
+    await bulk_import_stock(db_session, p_low.id, "L1\nL2\nL3\nL4\nL5")
+    await bulk_import_stock(db_session, p_zero.id, "G1\nG2")
+
+    await add_to_cart(db_session, buyer.id, p_low.id, quantity=5)
+    await add_to_cart(db_session, buyer.id, p_zero.id, quantity=2)
+
+    # Deplete p_low stock 5 -> 2 and p_zero stock 2 -> 0
+    low_rows = list(
+        (await db_session.execute(select(StockItem).where(StockItem.product_id == p_low.id).order_by(StockItem.id)))
+        .scalars()
+        .all()
+    )
+    for st in low_rows[:3]:
+        st.status = "sold"
+    zero_rows = list(
+        (await db_session.execute(select(StockItem).where(StockItem.product_id == p_zero.id)))
+        .scalars()
+        .all()
+    )
+    for st in zero_rows:
+        st.status = "sold"
+    await db_session.flush()
+
+    fsm = _make_fsm(buyer.tg_id)
+
+    # Tapping '-' on over-stock item (qty=5, stock=2) does not crash; clamps cleanly to 2 & answers once
+    cb_dec_low = _make_callback(f"cart:dec:{p_low.id}", user_id=buyer.tg_id)
+    await cart_handlers.cb_cart_dec(cb_dec_low, fsm, db_session, buyer, DEFAULT_SHOP_SETTINGS, "vi")
+    cb_dec_low.answer.assert_awaited_once()
+    summary1 = await get_cart_summary(db_session, buyer.id)
+    assert {line.product.id: line.quantity for line in summary1.lines}[p_low.id] == 2
+
+    # Tapping '-' on 0-stock item (qty=2, stock=0) removes item cleanly & answers once
+    cb_dec_zero = _make_callback(f"cart:dec:{p_zero.id}", user_id=buyer.tg_id)
+    await cart_handlers.cb_cart_dec(cb_dec_zero, fsm, db_session, buyer, DEFAULT_SHOP_SETTINGS, "vi")
+    cb_dec_zero.answer.assert_awaited_once()
+    summary2 = await get_cart_summary(db_session, buyer.id)
+    assert {line.product.id: line.quantity for line in summary2.lines} == {p_low.id: 2}
+
+    # cb_deposit_preset clears active WalletStates.entering_custom_amount while preserving cart_coupon
+    await fsm.set_state(WalletStates.entering_custom_amount)
+    await fsm.update_data(cart_coupon="KEEP_PRESET")
+    cb_preset = _make_callback("depamt:50000", user_id=buyer.tg_id)
+    await wallet_handlers.cb_deposit_preset(cb_preset, fsm, db_session, buyer, DEFAULT_SHOP_SETTINGS, "vi")
+    cb_preset.answer.assert_awaited_once()
+    assert await fsm.get_state() is None
+    assert (await fsm.get_data()).get("cart_coupon") == "KEEP_PRESET"
+    assert cb_preset.message.answer_photo.await_count == 1
+
 
