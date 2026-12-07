@@ -5,6 +5,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 
+from app.bot.error_handler import register_error_handler
 from app.bot.middlewares import DbAndAccessMiddleware, RateLimitMiddleware
 from app.config import get_settings
 
@@ -26,5 +27,6 @@ def create_dispatcher() -> Dispatcher:
     dp.message.middleware(DbAndAccessMiddleware())
     dp.callback_query.middleware(DbAndAccessMiddleware())
 
+    register_error_handler(dp)
     register_all_routers(dp)
     return dp

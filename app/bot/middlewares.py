@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
@@ -18,6 +19,37 @@ from app.services.settings_service import get_all_settings
 from app.services.user_service import adjust_user_points, get_or_create_user
 
 logger = logging.getLogger(__name__)
+
+_REF_ONLY_RE = re.compile(r"^ref_(\d+)$")
+_BUY_DEEPLINK_RE = re.compile(r"^buy_(\d+)(?:_ref_(\d+))?$")
+
+
+def parse_start_payload(text: str | None) -> tuple[int | None, int | None]:
+    """Parse `/start` deep-link payload into `(buy_product_id, ref_tg_id)`."""
+    if not text:
+        return None, None
+    stripped = text.strip()
+    parts = stripped.split(maxsplit=1)
+    if len(parts) != 2:
+        return None, None
+    cmd = parts[0].split("@", maxsplit=1)[0].lower()
+    if cmd != "/start":
+        return None, None
+
+    payload = parts[1].strip()
+    m_ref = _REF_ONLY_RE.match(payload)
+    if m_ref:
+        ref_id = int(m_ref.group(1))
+        return None, (ref_id if ref_id > 0 else None)
+
+    m_buy = _BUY_DEEPLINK_RE.match(payload)
+    if m_buy:
+        pid = int(m_buy.group(1))
+        ref_raw = m_buy.group(2)
+        ref_id = int(ref_raw) if ref_raw is not None else 0
+        return (pid if pid > 0 else None), (ref_id if ref_id > 0 else None)
+
+    return None, None
 
 
 class RateLimitMiddleware(BaseMiddleware):
@@ -74,12 +106,8 @@ class DbAndAccessMiddleware(BaseMiddleware):
 
             if tg_user is not None:
                 ref_tg_id: int | None = None
-                if isinstance(event, Message) and event.text and event.text.startswith("/start"):
-                    parts = event.text.split(maxsplit=1)
-                    if len(parts) == 2 and parts[1].startswith("ref_"):
-                        raw_ref = parts[1][4:].strip()
-                        if raw_ref.isdigit():
-                            ref_tg_id = int(raw_ref)
+                if isinstance(event, Message) and event.text:
+                    _, ref_tg_id = parse_start_payload(event.text)
 
                 db_user, is_new_user = await get_or_create_user(
                     session,

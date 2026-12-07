@@ -7,10 +7,12 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
+    WebAppInfo,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
 from app.bot.i18n_admin import ta
+from app.bot.i18n_pro import tp
 from app.bot.i18n_storefront import ts
 from app.bot.utils import fmt_vnd
 from app.i18n import btn_texts, t
@@ -77,12 +79,25 @@ def cancel_inline_kb(back_cb: str = "home", lang: str = "vi") -> InlineKeyboardM
     return kb.as_markup()
 
 
-def welcome_quick_kb(lang: str = "vi") -> InlineKeyboardMarkup:
+def welcome_quick_kb(lang: str = "vi", miniapp_url: str | None = None) -> InlineKeyboardMarkup:
+    from app.bot.handlers.profile import is_valid_https_miniapp_url
+
     kb = InlineKeyboardBuilder()
+    if miniapp_url and is_valid_https_miniapp_url(miniapp_url):
+        kb.row(
+            InlineKeyboardButton(
+                text=tp("kb_open_miniapp", lang),
+                web_app=WebAppInfo(url=miniapp_url.strip()),
+            )
+        )
     kb.row(InlineKeyboardButton(text=ts("kb_checkin", lang), callback_data="checkin:do"))
     kb.row(
         InlineKeyboardButton(text=ts("kb_bestsellers", lang), callback_data="shop:best"),
         InlineKeyboardButton(text=ts("kb_favorites", lang), callback_data="shop:favs"),
+    )
+    kb.row(
+        InlineKeyboardButton(text=tp("kb_profile", lang), callback_data="profile:view"),
+        InlineKeyboardButton(text=tp("kb_redeem_gift", lang), callback_data="gift:prompt"),
     )
     return kb.as_markup()
 
