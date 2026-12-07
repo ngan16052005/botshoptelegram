@@ -10,9 +10,10 @@ from aiogram.types import (
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
+from app.bot.i18n_admin import ta
 from app.bot.utils import fmt_vnd
 from app.i18n import btn_texts, t
-from app.models import Category, Coupon, Deposit, Order, Ticket
+from app.models import Category, Coupon, Deposit, Order, Ticket, User
 from app.services.catalog_service import ProductWithStock
 
 # --- Main Reply Menu ---
@@ -374,105 +375,380 @@ def admin_home_kb(
     pending_deposits: int = 0,
     open_tickets: int = 0,
     web_url: str = "",
+    lang: str = "vi",
 ) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
-        InlineKeyboardButton(text="📊 Thống kê chi tiết", callback_data="adm:stats"),
-        InlineKeyboardButton(text="💾 Backup DB", callback_data="adm:backup"),
+        InlineKeyboardButton(text=ta("kb_stats", lang), callback_data="adm:stats"),
+        InlineKeyboardButton(text=ta("kb_backup", lang), callback_data="adm:backup"),
     )
     kb.row(
         InlineKeyboardButton(
-            text=f"⏳ Đơn thủ công ({pending_orders})",
+            text=ta("kb_pending_orders", lang, n=pending_orders),
             callback_data="adm:pending_orders",
         ),
         InlineKeyboardButton(
-            text=f"💳 Duyệt nạp ({pending_deposits})",
-            callback_data="adm:pending_deposits",
+            text=ta("kb_all_orders", lang),
+            callback_data="adm:orders:all:0",
         ),
     )
     kb.row(
-        InlineKeyboardButton(text="📂 Danh mục", callback_data="adm:cats"),
-        InlineKeyboardButton(text="📦 Sản phẩm & Kho", callback_data="adm:prods"),
+        InlineKeyboardButton(
+            text=ta("kb_pending_deposits", lang, n=pending_deposits),
+            callback_data="adm:deps:pending:0",
+        ),
+        InlineKeyboardButton(
+            text=ta("kb_tickets", lang, n=open_tickets),
+            callback_data="adm:tickets",
+        ),
     )
     kb.row(
-        InlineKeyboardButton(text="👥 Khách hàng", callback_data="adm:users"),
-        InlineKeyboardButton(text="🎟️ Mã giảm giá", callback_data="adm:coupons"),
+        InlineKeyboardButton(text=ta("kb_cats", lang), callback_data="adm:cats"),
+        InlineKeyboardButton(text=ta("kb_prods", lang), callback_data="adm:prods:0"),
     )
     kb.row(
-        InlineKeyboardButton(text=f"🎫 Tickets ({open_tickets})", callback_data="adm:tickets"),
-        InlineKeyboardButton(text="📣 Broadcast", callback_data="adm:broadcast"),
+        InlineKeyboardButton(text=ta("kb_users", lang), callback_data="adm:users"),
+        InlineKeyboardButton(text=ta("kb_coupons", lang), callback_data="adm:coupons"),
     )
-    kb.row(InlineKeyboardButton(text="⚙️ Cài đặt Shop & Bank", callback_data="adm:settings"))
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_broadcast", lang), callback_data="adm:broadcast"),
+        InlineKeyboardButton(text=ta("kb_settings", lang), callback_data="adm:settings"),
+    )
     if _is_telegram_valid_public_url(web_url):
-        kb.row(InlineKeyboardButton(text="🌐 Mở Web Admin Dashboard", url=f"{web_url.rstrip('/')}/admin"))
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_web_admin", lang), url=f"{web_url.rstrip('/')}/admin"
+            )
+        )
     return kb.as_markup()
 
 
-def admin_deposit_action_kb(deposit_id: int) -> InlineKeyboardMarkup:
+def admin_orders_list_kb(
+    orders: list[Order],
+    status: str = "all",
+    page: int = 0,
+    total_pages: int = 1,
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+
+    def _pill(key: str, st: str) -> InlineKeyboardButton:
+        label = ta(key, lang)
+        if status == st:
+            label = f"✓ {label}"
+        return InlineKeyboardButton(text=label, callback_data=f"adm:orders:{st}:0")
+
+    kb.row(
+        _pill("ord_filter_all", "all"),
+        _pill("ord_filter_pending", "pending"),
+        _pill("ord_filter_processing", "processing"),
+    )
+    kb.row(
+        _pill("ord_filter_completed", "completed"),
+        _pill("ord_filter_refunded", "refunded"),
+    )
+    kb.row(InlineKeyboardButton(text=ta("kb_ord_search", lang), callback_data="adm:ord_search"))
+
+    icon_map = {
+        "completed": "✅",
+        "pending": "⏳",
+        "processing": "⚙️",
+        "refunded": "↩️",
+        "cancelled": "❌",
+    }
+    for o in orders:
+        icon = icon_map.get(o.status, "🧾")
+        kb.row(
+            InlineKeyboardButton(
+                text=f"{icon} {o.order_code} • {fmt_vnd(o.total_amount, lang)}",
+                callback_data=f"adm:ord:{o.id}",
+            )
+        )
+
+    if total_pages > 1:
+        nav: list[InlineKeyboardButton] = []
+        if page > 0:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_prev", lang), callback_data=f"adm:orders:{status}:{page - 1}"
+                )
+            )
+        nav.append(InlineKeyboardButton(text=f"📄 {page + 1}/{total_pages}", callback_data="adm:noop"))
+        if page + 1 < total_pages:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_next", lang), callback_data=f"adm:orders:{status}:{page + 1}"
+                )
+            )
+        kb.row(*nav)
+
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_ord_back_pending", lang), callback_data="adm:pending_orders"),
+        InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"),
+    )
+    return kb.as_markup()
+
+
+def admin_deposit_action_kb(
+    deposit_id: int,
+    lang: str = "vi",
+    back_cb: str | None = None,
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.row(
-        InlineKeyboardButton(text="✅ Duyệt cộng tiền", callback_data=f"adm:dep_ok:{deposit_id}"),
-        InlineKeyboardButton(text="❌ Từ chối", callback_data=f"adm:dep_no:{deposit_id}"),
+        InlineKeyboardButton(
+            text=ta("kb_dep_approve", lang), callback_data=f"adm:dep_ok:{deposit_id}"
+        )
     )
+    kb.row(
+        InlineKeyboardButton(
+            text=ta("kb_dep_custom", lang), callback_data=f"adm:dep_custom:{deposit_id}"
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text=ta("kb_dep_reject", lang), callback_data=f"adm:dep_no:{deposit_id}"
+        )
+    )
+    if back_cb:
+        kb.row(InlineKeyboardButton(text=ta("kb_dep_back_list", lang), callback_data=back_cb))
     return kb.as_markup()
 
 
-def admin_manual_order_kb(order_id: int, status: str) -> InlineKeyboardMarkup:
+def admin_manual_order_kb(
+    order_id: int,
+    status: str,
+    has_digital_payload: bool = False,
+    user_id: int | None = None,
+    back_cb: str = "adm:orders:all:0",
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if status == "pending":
-        kb.row(InlineKeyboardButton(text="⚙️ Nhận xử lý", callback_data=f"adm:ord_proc:{order_id}"))
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_ord_proc", lang), callback_data=f"adm:ord_proc:{order_id}"
+            )
+        )
     if status in ("pending", "processing"):
         kb.row(
-            InlineKeyboardButton(text="✅ Giao kết quả", callback_data=f"adm:ord_done:{order_id}"),
-            InlineKeyboardButton(text="↩️ Hoàn tiền", callback_data=f"adm:ord_refund:{order_id}"),
+            InlineKeyboardButton(
+                text=ta("kb_ord_done", lang), callback_data=f"adm:ord_done:{order_id}"
+            ),
+            InlineKeyboardButton(
+                text=ta("kb_ord_refund", lang), callback_data=f"adm:ord_refund:{order_id}"
+            ),
         )
-    kb.row(InlineKeyboardButton(text="⬅️ Đơn chờ", callback_data="adm:pending_orders"))
+    elif status == "completed":
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_ord_refund", lang), callback_data=f"adm:ord_refund:{order_id}"
+            )
+        )
+    if has_digital_payload:
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_ord_txt", lang), callback_data=f"adm:ord_txt:{order_id}"
+            )
+        )
+    if user_id is not None:
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_ord_view_user", lang), callback_data=f"adm:u_view:{user_id}"
+            )
+        )
+    if back_cb not in ("adm:orders:all:0", "adm:pending_orders"):
+        kb.row(InlineKeyboardButton(text=ta("kb_back", lang), callback_data=back_cb))
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_ord_back_all", lang), callback_data="adm:orders:all:0"),
+        InlineKeyboardButton(text=ta("kb_ord_back_pending", lang), callback_data="adm:pending_orders"),
+    )
     return kb.as_markup()
 
 
-def admin_products_kb(items: list[ProductWithStock]) -> InlineKeyboardMarkup:
+def admin_products_kb(
+    items: list[ProductWithStock],
+    page: int = 0,
+    total_pages: int = 1,
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="➕ Thêm sản phẩm mới", callback_data="adm:add_prod"))
-    for pws in items[:25]:
+    kb.row(InlineKeyboardButton(text=ta("kb_add_prod", lang), callback_data="adm:add_prod"))
+    for pws in items:
         p = pws.product
-        st = f"Kho:{pws.available_stock}" if pws.is_digital else "Dịch vụ"
+        st = (
+            ta("prod_stock_short", lang, n=pws.available_stock)
+            if pws.is_digital
+            else ta("prod_service_short", lang)
+        )
         vis = "🟢" if p.is_active else "🔴"
         kb.row(
             InlineKeyboardButton(
-                text=f"{vis} #{p.id} {p.name[:22]} | {fmt_vnd(p.price)} | {st}",
+                text=f"{vis} #{p.id} {p.name[:22]} | {fmt_vnd(p.price, lang)} | {st}",
                 callback_data=f"adm:prod:{p.id}",
             )
         )
-    kb.row(InlineKeyboardButton(text="⬅️ Admin Home", callback_data="adm:home"))
+    if total_pages > 1:
+        nav: list[InlineKeyboardButton] = []
+        if page > 0:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_prev", lang), callback_data=f"adm:prods:{page - 1}"
+                )
+            )
+        nav.append(InlineKeyboardButton(text=f"📄 {page + 1}/{total_pages}", callback_data="adm:noop"))
+        if page + 1 < total_pages:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_next", lang), callback_data=f"adm:prods:{page + 1}"
+                )
+            )
+        kb.row(*nav)
+    kb.row(InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"))
     return kb.as_markup()
 
 
-def admin_product_manage_kb(pws: ProductWithStock) -> InlineKeyboardMarkup:
+def admin_product_manage_kb(pws: ProductWithStock, lang: str = "vi") -> InlineKeyboardMarkup:
     p = pws.product
     kb = InlineKeyboardBuilder()
     if pws.is_digital:
         kb.row(
-            InlineKeyboardButton(text="📥 Nhập kho (text/.txt)", callback_data=f"adm:stock_in:{p.id}"),
-            InlineKeyboardButton(text="📤 Xuất kho chưa bán", callback_data=f"adm:stock_out:{p.id}"),
+            InlineKeyboardButton(text=ta("kb_stock_in", lang), callback_data=f"adm:stock_in:{p.id}"),
+            InlineKeyboardButton(text=ta("kb_stock_out", lang), callback_data=f"adm:stock_out:{p.id}"),
+        )
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_stock_clear", lang), callback_data=f"adm:stock_clear:{p.id}"
+            )
         )
     kb.row(
-        InlineKeyboardButton(text="💲 Đổi giá", callback_data=f"adm:prod_price:{p.id}"),
+        InlineKeyboardButton(text=ta("kb_prod_edit_name", lang), callback_data=f"adm:prod_name:{p.id}"),
+        InlineKeyboardButton(text=ta("kb_prod_edit_price", lang), callback_data=f"adm:prod_price:{p.id}"),
+    )
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_prod_edit_desc", lang), callback_data=f"adm:prod_desc:{p.id}"),
+        InlineKeyboardButton(text=ta("kb_prod_edit_img", lang), callback_data=f"adm:prod_img:{p.id}"),
+    )
+    if not pws.is_digital:
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_prod_edit_warranty", lang), callback_data=f"adm:prod_warranty:{p.id}"
+            ),
+            InlineKeyboardButton(
+                text=ta("kb_prod_edit_prompt", lang), callback_data=f"adm:prod_prompt:{p.id}"
+            ),
+        )
+    else:
+        kb.row(
+            InlineKeyboardButton(
+                text=ta("kb_prod_edit_warranty", lang), callback_data=f"adm:prod_warranty:{p.id}"
+            )
+        )
+    kb.row(
         InlineKeyboardButton(
-            text="🔴 Ẩn SP" if p.is_active else "🟢 Hiện SP",
+            text=ta("kb_prod_hide", lang) if p.is_active else ta("kb_prod_show", lang),
             callback_data=f"adm:prod_toggle:{p.id}",
         ),
+        InlineKeyboardButton(text=ta("kb_prod_del", lang), callback_data=f"adm:prod_del:{p.id}"),
     )
-    kb.row(InlineKeyboardButton(text="🗑️ Xóa sản phẩm", callback_data=f"adm:prod_del:{p.id}"))
-    kb.row(InlineKeyboardButton(text="⬅️ Danh sách SP", callback_data="adm:prods"))
+    kb.row(InlineKeyboardButton(text=ta("kb_prod_list", lang), callback_data="adm:prods:0"))
     return kb.as_markup()
 
 
-def admin_coupons_kb(coupons: list[Coupon]) -> InlineKeyboardMarkup:
+def admin_stock_clear_confirm_kb(product_id: int, lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.row(InlineKeyboardButton(text="➕ Tạo mã giảm giá mới", callback_data="adm:coupon_add"))
+    kb.row(
+        InlineKeyboardButton(
+            text=ta("kb_stock_clear_ok", lang),
+            callback_data=f"adm:stock_clear_ok:{product_id}",
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text=ta("kb_cancel", lang),
+            callback_data=f"adm:prod:{product_id}",
+        )
+    )
+    return kb.as_markup()
+
+
+def admin_users_hub_kb(lang: str = "vi") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=ta("kb_users_list", lang), callback_data="adm:users_list:0"))
+    kb.row(InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"))
+    return kb.as_markup()
+
+
+def admin_users_list_kb(
+    users: list[User],
+    page: int = 0,
+    total_pages: int = 1,
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    for u in users:
+        icon = "🚫" if u.is_banned else "👤"
+        label = (u.full_name or f"User {u.id}")[:20]
+        kb.row(
+            InlineKeyboardButton(
+                text=f"{icon} #{u.id} {label} • {fmt_vnd(u.balance, lang)}",
+                callback_data=f"adm:u_view:{u.id}",
+            )
+        )
+    if total_pages > 1:
+        nav: list[InlineKeyboardButton] = []
+        if page > 0:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_prev", lang), callback_data=f"adm:users_list:{page - 1}"
+                )
+            )
+        nav.append(InlineKeyboardButton(text=f"📄 {page + 1}/{total_pages}", callback_data="adm:noop"))
+        if page + 1 < total_pages:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_next", lang), callback_data=f"adm:users_list:{page + 1}"
+                )
+            )
+        kb.row(*nav)
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_user_search", lang), callback_data="adm:users"),
+        InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"),
+    )
+    return kb.as_markup()
+
+
+def admin_user_manage_kb(
+    user_id: int, is_banned: bool, lang: str = "vi"
+) -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_u_bal", lang), callback_data=f"adm:u_bal:{user_id}"),
+        InlineKeyboardButton(text=ta("kb_u_pts", lang), callback_data=f"adm:u_pts:{user_id}"),
+    )
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_u_orders", lang), callback_data=f"adm:u_orders:{user_id}"),
+        InlineKeyboardButton(text=ta("kb_u_wallet", lang), callback_data=f"adm:u_wallet:{user_id}"),
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text=ta("kb_u_unban", lang) if is_banned else ta("kb_u_ban", lang),
+            callback_data=f"adm:u_ban:{user_id}",
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(text=ta("kb_users_list", lang), callback_data="adm:users_list:0"),
+        InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"),
+    )
+    return kb.as_markup()
+
+
+def admin_coupons_kb(coupons: list[Coupon], lang: str = "vi") -> InlineKeyboardMarkup:
+    kb = InlineKeyboardBuilder()
+    kb.row(InlineKeyboardButton(text=ta("kb_coupon_add", lang), callback_data="adm:coupon_add"))
     for c in coupons[:15]:
         state = "🟢" if c.is_active else "🔴"
-        val = f"{c.discount_value}%" if c.discount_type == "percent" else fmt_vnd(c.discount_value)
+        val = f"{c.discount_value}%" if c.discount_type == "percent" else fmt_vnd(c.discount_value, lang)
         kb.row(
             InlineKeyboardButton(
                 text=f"{state} {c.code} (-{val}) [{c.used_count}/{c.max_uses or '∞'}]",
@@ -480,7 +756,7 @@ def admin_coupons_kb(coupons: list[Coupon]) -> InlineKeyboardMarkup:
             ),
             InlineKeyboardButton(text="🗑️", callback_data=f"adm:coupon_del:{c.id}"),
         )
-    kb.row(InlineKeyboardButton(text="⬅️ Admin Home", callback_data="adm:home"))
+    kb.row(InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"))
     return kb.as_markup()
 
 
@@ -508,54 +784,92 @@ def affiliate_kb(
     return kb.as_markup()
 
 
-def admin_settings_kb(settings_map: dict[str, str]) -> InlineKeyboardMarkup:
+def admin_settings_kb(settings_map: dict[str, str], lang: str = "vi") -> InlineKeyboardMarkup:
     maint = settings_map.get("maintenance_mode", "0") == "1"
     kb = InlineKeyboardBuilder()
     kb.row(
-        InlineKeyboardButton(text="🏷️ Tên Shop", callback_data="adm:set:shop_name"),
-        InlineKeyboardButton(text="👋 Lời chào", callback_data="adm:set:welcome_message"),
+        InlineKeyboardButton(text=ta("kb_set_shop_name", lang), callback_data="adm:set:shop_name"),
+        InlineKeyboardButton(text=ta("kb_set_welcome", lang), callback_data="adm:set:welcome_message"),
     )
     kb.row(
-        InlineKeyboardButton(text="🏦 Mã Bank (VietQR)", callback_data="adm:set:bank_id"),
-        InlineKeyboardButton(text="🔢 Số TK Bank", callback_data="adm:set:bank_account_no"),
+        InlineKeyboardButton(text=ta("kb_set_bank_id", lang), callback_data="adm:set:bank_id"),
+        InlineKeyboardButton(text=ta("kb_set_bank_acc", lang), callback_data="adm:set:bank_account_no"),
     )
     kb.row(
-        InlineKeyboardButton(text="👤 Tên chủ TK", callback_data="adm:set:bank_account_name"),
-        InlineKeyboardButton(text="🔖 Tiền tố nạp", callback_data="adm:set:payment_prefix"),
+        InlineKeyboardButton(text=ta("kb_set_bank_owner", lang), callback_data="adm:set:bank_account_name"),
+        InlineKeyboardButton(text=ta("kb_set_prefix", lang), callback_data="adm:set:payment_prefix"),
     )
     kb.row(
-        InlineKeyboardButton(text="💵 Nạp tối thiểu", callback_data="adm:set:min_deposit_amount"),
-        InlineKeyboardButton(text="🌟 Điểm mời /start", callback_data="adm:set:referral_signup_points"),
+        InlineKeyboardButton(text=ta("kb_set_min_dep", lang), callback_data="adm:set:min_deposit_amount"),
+        InlineKeyboardButton(text=ta("kb_set_ref_signup", lang), callback_data="adm:set:referral_signup_points"),
     )
     kb.row(
-        InlineKeyboardButton(text="🛍️ VNĐ / 1 điểm đơn", callback_data="adm:set:referral_order_vnd_per_point"),
-        InlineKeyboardButton(text="💱 Tỷ giá 1 điểm→VNĐ", callback_data="adm:set:point_to_vnd_rate"),
+        InlineKeyboardButton(text=ta("kb_set_ref_order", lang), callback_data="adm:set:referral_order_vnd_per_point"),
+        InlineKeyboardButton(text=ta("kb_set_pt_rate", lang), callback_data="adm:set:point_to_vnd_rate"),
     )
     kb.row(
-        InlineKeyboardButton(text="🎯 Mốc đổi tối thiểu", callback_data="adm:set:min_redeem_points"),
-        InlineKeyboardButton(text="📢 Kênh bắt buộc sub", callback_data="adm:set:force_sub_channel"),
+        InlineKeyboardButton(text=ta("kb_set_min_pts", lang), callback_data="adm:set:min_redeem_points"),
+        InlineKeyboardButton(text=ta("kb_set_force_sub", lang), callback_data="adm:set:force_sub_channel"),
     )
     kb.row(
-        InlineKeyboardButton(text="💬 Support @user", callback_data="adm:set:support_username"),
+        InlineKeyboardButton(text=ta("kb_set_support", lang), callback_data="adm:set:support_username"),
     )
     kb.row(
         InlineKeyboardButton(
-            text="🔧 Bảo trì: ĐANG BẬT (Bấm tắt)" if maint else "🟢 Bảo trì: ĐANG TẮT (Bấm bật)",
+            text=ta("kb_maint_on", lang) if maint else ta("kb_maint_off", lang),
             callback_data="adm:toggle_maint",
         )
     )
-    kb.row(InlineKeyboardButton(text="⬅️ Admin Home", callback_data="adm:home"))
+    kb.row(InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"))
     return kb.as_markup()
 
 
-def admin_deposits_list_kb(deposits: list[Deposit]) -> InlineKeyboardMarkup:
+def admin_deposits_list_kb(
+    deposits: list[Deposit],
+    status: str = "pending",
+    page: int = 0,
+    total_pages: int = 1,
+    lang: str = "vi",
+) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    for d in deposits[:15]:
+
+    def _pill(key: str, st: str) -> InlineKeyboardButton:
+        label = ta(key, lang)
+        if status == st:
+            label = f"✓ {label}"
+        return InlineKeyboardButton(text=label, callback_data=f"adm:deps:{st}:0")
+
+    kb.row(_pill("dep_filter_pending", "pending"), _pill("dep_filter_all", "all"))
+    kb.row(_pill("dep_filter_approved", "approved"), _pill("dep_filter_rejected", "rejected"))
+
+    icon_map = {"pending": "⏳", "approved": "✅", "rejected": "❌", "expired": "⌛"}
+    for d in deposits:
+        icon = icon_map.get(d.status, "💳")
+        photo_tag = " 📸" if d.receipt_file_id else ""
+        shown_amt = fmt_vnd(d.actual_amount or d.amount, lang)
         kb.row(
             InlineKeyboardButton(
-                text=f"💳 {d.deposit_code} • {fmt_vnd(d.amount)} (U#{d.user_id})",
+                text=f"{icon} {d.deposit_code} • {shown_amt} (U#{d.user_id}){photo_tag}",
                 callback_data=f"adm:dep_view:{d.id}",
             )
         )
-    kb.row(InlineKeyboardButton(text="⬅️ Admin Home", callback_data="adm:home"))
+
+    if total_pages > 1:
+        nav: list[InlineKeyboardButton] = []
+        if page > 0:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_prev", lang), callback_data=f"adm:deps:{status}:{page - 1}"
+                )
+            )
+        nav.append(InlineKeyboardButton(text=f"📄 {page + 1}/{total_pages}", callback_data="adm:noop"))
+        if page + 1 < total_pages:
+            nav.append(
+                InlineKeyboardButton(
+                    text=ta("kb_next", lang), callback_data=f"adm:deps:{status}:{page + 1}"
+                )
+            )
+        kb.row(*nav)
+
+    kb.row(InlineKeyboardButton(text=ta("kb_home", lang), callback_data="adm:home"))
     return kb.as_markup()
