@@ -530,6 +530,31 @@ async def test_admin_products_pagination_editing_category_edit_and_stock_clear(
     assert pws_dig.product.warranty_note == "30-day warranty"
     assert pws_man.product.input_prompt == "Provide account email"
 
+    # Regression: non-text / empty messages MUST NOT silently wipe desc, warranty, or prompt
+    await admin_handlers.cb_admin_prod_desc(_make_callback(f"adm:prod_desc:{dig.id}"), fsm, db_session, lang="en")
+    await admin_handlers.msg_admin_prod_desc(_make_message(text=None), fsm, db_session, lang="en")
+    assert await fsm.get_state() == AdminStates.edit_product_desc.state
+    pws_check = await get_product_with_stock(db_session, dig.id)
+    assert pws_check is not None and pws_check.product.description == "Fresh desc"
+
+    await admin_handlers.cb_admin_prod_warranty(_make_callback(f"adm:prod_warranty:{dig.id}"), fsm, db_session, lang="vi")
+    await admin_handlers.msg_admin_prod_warranty(_make_message(text=None), fsm, db_session, lang="vi")
+    assert await fsm.get_state() == AdminStates.edit_product_warranty.state
+    pws_check = await get_product_with_stock(db_session, dig.id)
+    assert pws_check is not None and pws_check.product.warranty_note == "30-day warranty"
+
+    await admin_handlers.cb_admin_prod_prompt(_make_callback(f"adm:prod_prompt:{man.id}"), fsm, db_session, lang="en")
+    await admin_handlers.msg_admin_prod_prompt(_make_message(text="   "), fsm, db_session, lang="en")
+    assert await fsm.get_state() == AdminStates.edit_product_prompt.state
+    pws_check_m = await get_product_with_stock(db_session, man.id)
+    assert pws_check_m is not None and pws_check_m.product.input_prompt == "Provide account email"
+
+    # Explicit CLEAR clears nullable prompt to None
+    await admin_handlers.msg_admin_prod_prompt(_make_message(text="CLEAR"), fsm, db_session, lang="en")
+    assert await fsm.get_state() is None
+    pws_check_m = await get_product_with_stock(db_session, man.id)
+    assert pws_check_m is not None and pws_check_m.product.input_prompt is None
+
     # 2-Step Clear Unsold Stock
     await bulk_import_stock(db_session, dig.id, "A1\nA2\nA3\nA4")
     assert await count_available_stock(db_session, dig.id) == 4
@@ -589,6 +614,23 @@ async def test_admin_customer_list_points_adjust_and_history(db_session: AsyncSe
     await db_session.commit()
 
     fsm = _make_fsm()
+
+    # Customer search by #id, empty guard, and @username
+    cb_u_hub = _make_callback("adm:users")
+    await admin_handlers.cb_admin_users(cb_u_hub, fsm, lang="en")
+    cb_u_hub.answer.assert_awaited_once()
+    assert await fsm.get_state() == AdminStates.find_user.state
+
+    # Empty / non-text stays in find_user state
+    msg_empty_q = _make_message(text=None)
+    await admin_handlers.msg_admin_find_user(msg_empty_q, fsm, db_session, lang="en")
+    assert await fsm.get_state() == AdminStates.find_user.state
+
+    # Lookup by #<user.id> succeeds and clears state
+    msg_hash_q = _make_message(text=f"#{target.id}")
+    await admin_handlers.msg_admin_find_user(msg_hash_q, fsm, db_session, lang="en")
+    assert await fsm.get_state() is None
+    assert f"CUSTOMER PROFILE #{target.id}" in msg_hash_q.answer.call_args.args[0]
 
     # Paginated users list
     cb_u0 = _make_callback("adm:users_list:0")

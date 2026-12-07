@@ -1784,6 +1784,9 @@ async def msg_admin_prod_desc(
     message: Message, state: FSMContext, session: AsyncSession, lang: str = "vi"
 ) -> None:
     raw = (message.text or "").strip()
+    if not raw:
+        await message.answer(ta("empty_input", lang))
+        return
     new_desc = "" if (raw == "-" or raw.upper() == "CLEAR") else raw
     data = await state.get_data()
     pid = int(data.get("edit_prod_id", 0))
@@ -1890,6 +1893,9 @@ async def msg_admin_prod_warranty(
     message: Message, state: FSMContext, session: AsyncSession, lang: str = "vi"
 ) -> None:
     raw = (message.text or "").strip()
+    if not raw:
+        await message.answer(ta("empty_input", lang))
+        return
     cleared = raw == "-" or raw.upper() == "CLEAR"
     val = "" if cleared else raw[:300]
     data = await state.get_data()
@@ -1937,6 +1943,9 @@ async def msg_admin_prod_prompt(
     message: Message, state: FSMContext, session: AsyncSession, lang: str = "vi"
 ) -> None:
     raw = (message.text or "").strip()
+    if not raw:
+        await message.answer(ta("empty_input", lang))
+        return
     cleared = raw == "-" or raw.upper() == "CLEAR"
     val = "" if cleared else raw[:500]
     data = await state.get_data()
@@ -2071,7 +2080,16 @@ async def msg_admin_find_user(
     message: Message, state: FSMContext, session: AsyncSession, lang: str = "vi"
 ) -> None:
     q = (message.text or "").strip()
-    user = await find_user_by_query(session, q)
+    if not q:
+        await message.answer(
+            ta("empty_input", lang),
+            reply_markup=admin_users_hub_kb(lang=lang),
+        )
+        return
+    if q.startswith("#") and q[1:].isdigit():
+        user = await get_user_by_id(session, int(q[1:]))
+    else:
+        user = await find_user_by_query(session, q)
     if user is None:
         await message.answer(
             ta("user_search_not_found", lang, q=esc(q)),
@@ -2698,6 +2716,9 @@ async def msg_admin_edit_setting(
     data = await state.get_data()
     key = str(data.get("setting_key", ""))
     val = (message.text or "").strip()
+    if not val:
+        await message.answer(ta("empty_input", lang))
+        return
     if val.upper() == "CLEAR":
         val = ""
     int_keys = (
