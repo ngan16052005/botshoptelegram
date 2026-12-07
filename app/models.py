@@ -411,3 +411,42 @@ class DailyCheckin(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     user: Mapped[User] = relationship()
+
+
+class ProductPriceTier(Base):
+    __tablename__ = "product_price_tiers"
+    __table_args__ = (
+        UniqueConstraint("product_id", "min_qty", name="uq_price_tier_prod_qty"),
+        CheckConstraint("min_qty >= 2", name="ck_price_tier_min_qty"),
+        CheckConstraint("unit_price >= 0", name="ck_price_tier_unit_price"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    min_qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    product: Mapped[Product] = relationship()
+
+
+class GiftCode(Base):
+    __tablename__ = "gift_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
+    # "balance" | "points"
+    reward_type: Mapped[str] = mapped_column(String(16), default="balance", nullable=False)
+    reward_value: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    note: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    redeemed_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    redeemed_user: Mapped[User | None] = relationship()

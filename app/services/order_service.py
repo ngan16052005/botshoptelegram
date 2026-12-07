@@ -20,6 +20,7 @@ from app.models import (
 from app.services.cart_service import clear_cart
 from app.services.coupon_service import CouponError, validate_and_calculate_coupon
 from app.services.engagement_service import get_user_vip_tier
+from app.services.pricing_service import resolve_unit_price
 from app.services.settings_service import get_setting
 from app.services.user_service import adjust_user_points, adjust_wallet_balance
 
@@ -74,6 +75,7 @@ async def checkout_items(
         merged[pid] = merged.get(pid, 0) + int(qty)
 
     products_map: dict[int, Product] = {}
+    unit_prices_map: dict[int, int] = {}
     subtotal = 0
     has_digital = False
     has_manual = False
@@ -86,8 +88,10 @@ async def checkout_items(
             raise OrderError(
                 f"Sản phẩm '{product.name}' chỉ cho mua từ {product.min_qty} đến {product.max_qty}"
             )
+        eff_unit_price, _ = await resolve_unit_price(session, product, qty)
         products_map[pid] = product
-        subtotal += int(product.price) * qty
+        unit_prices_map[pid] = eff_unit_price
+        subtotal += eff_unit_price * qty
         if product.product_type == "digital_auto":
             has_digital = True
         else:
@@ -189,14 +193,15 @@ async def checkout_items(
                 )
             delivered_payload = "\n".join(s.content for s in stock_rows)
 
+        eff_unit_price = unit_prices_map[pid]
         oi = OrderItem(
             order_id=order.id,
             product_id=product.id,
             product_name=product.name,
             product_type=product.product_type,
-            unit_price=int(product.price),
+            unit_price=eff_unit_price,
             quantity=qty,
-            line_total=int(product.price) * qty,
+            line_total=eff_unit_price * qty,
             delivered_payload=delivered_payload,
         )
         session.add(oi)
