@@ -185,6 +185,7 @@
       {% for pws in products %}
         {% set p = pws.product %}
         {% set r = (rating_map or {}).get(p.id) %}
+        {% set p_tiers = (tiers_map or {}).get(p.id, []) %}
         <tr data-prod-row
             data-cat-id="{{ p.category_id }}"
             data-prod-type="{{ p.product_type }}"
@@ -210,6 +211,13 @@
             <strong>{{ p.price | vnd(web_lang) }}</strong>
             {% if p.original_price %}
               <div class="muted-sm"><s>{{ p.original_price | vnd(web_lang) }}</s></div>
+            {% endif %}
+            {% if p_tiers %}
+              <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;">
+                {% for tier in p_tiers %}
+                  <span class="pill pill-purple">≥{{ tier.min_qty }}: {{ tier.unit_price | vnd(web_lang) }}</span>
+                {% endfor %}
+              </div>
             {% endif %}
           </td>
           <td>
@@ -241,6 +249,15 @@
                       data-sort-order="{{ p.sort_order }}"
                       data-active="{{ '1' if p.is_active else '0' }}">
                 {{ tr('web_btn_edit') }}
+              </button>
+              <button class="btn btn-ghost btn-sm" type="button"
+                      data-edit-tiers
+                      data-id="{{ p.id }}"
+                      data-action="/admin/products/{{ p.id }}/tiers"
+                      data-name="{{ p.name }}"
+                      data-price="{{ p.price }}"
+                      data-tiers="{{ (tier_text_map or {}).get(p.id, '') }}">
+                {{ tr('web_prod_btn_tiers') }}{% if p_tiers %} ({{ p_tiers | length }}){% endif %}
               </button>
               {% if pws.is_digital %}
                 <a class="btn btn-primary btn-sm" href="/admin/stock?product_id={{ p.id }}">{{ tr('web_prod_btn_stock') }}</a>
@@ -384,6 +401,31 @@
             </select>
           </div>
         </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-modal-close>{{ tr('web_btn_cancel') }}</button>
+        <button type="submit" class="btn btn-primary">{{ tr('web_btn_save') }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Wholesale Price Tiers Modal -->
+<div class="modal-backdrop" id="editTiersModal" role="dialog" aria-modal="true" aria-labelledby="editTiersTitle" hidden>
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="editTiersTitle">{{ tr('web_prod_tiers_modal_title') }}</h2>
+      <button type="button" class="modal-close" data-modal-close aria-label="{{ tr('web_btn_close') }}">×</button>
+    </div>
+    <form id="editTiersForm" method="post" action="/admin/products/0/tiers">
+      <div class="modal-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div id="editTiersProdName" class="muted-sm" style="margin-bottom:10px;font-weight:600;"></div>
+        <div class="field">
+          <label for="editTiersText">{{ tr('web_prod_tiers_label') }}</label>
+          <textarea id="editTiersText" name="tiers_text" rows="5" placeholder="{{ tr('web_prod_tiers_ph') }}"></textarea>
+        </div>
+        <div class="muted-sm">{{ tr('web_prod_tiers_hint') }}</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-modal-close>{{ tr('web_btn_cancel') }}</button>

@@ -193,6 +193,27 @@
     });
   }
 
+  const tiersModal = document.getElementById("editTiersModal");
+  const tiersForm = document.getElementById("editTiersForm");
+  if (tiersModal && tiersForm) {
+    document.querySelectorAll("[data-edit-tiers]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = btn.dataset;
+        tiersForm.action = d.action || `/admin/products/${encodeURIComponent(d.id || "0")}/tiers`;
+        const nameEl = document.getElementById("editTiersProdName");
+        if (nameEl) {
+          const basePrice = d.price ? ` (${fmtVnd(d.price)})` : "";
+          nameEl.textContent = `#${d.id || ""} — ${d.name || ""}${basePrice}`;
+        }
+        const textEl = document.getElementById("editTiersText");
+        if (textEl) {
+          textEl.value = d.tiers || "";
+        }
+        openModal(tiersModal);
+      });
+    });
+  }
+
   // 7. Client-side Product Filter (products.html)
   const prodSearch = document.getElementById("prodSearch");
   const prodCatFilter = document.getElementById("prodCatFilter");

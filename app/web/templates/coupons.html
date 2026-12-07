@@ -99,4 +99,150 @@
     </table>
   </div>
 </div>
+
+<!-- Prepaid Gift Codes Hub -->
+<div id="giftcodes" class="section-divider">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">{{ tr('web_gc_section_title') }}</div>
+        <div class="muted-sm" style="margin-top:2px;">{{ tr('web_gc_section_sub') }}</div>
+      </div>
+    </div>
+
+    <form method="post" action="/admin/giftcodes/batch">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-grid">
+        <div class="field">
+          <label>{{ tr('web_gc_count') }}</label>
+          <input type="number" name="count" value="5" min="1" max="100" required>
+        </div>
+        <div class="field">
+          <label>{{ tr('web_gc_reward_type') }}</label>
+          <select name="reward_type">
+            <option value="balance">{{ tr('web_gc_type_balance') }}</option>
+            <option value="points">{{ tr('web_gc_type_points') }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>{{ tr('web_gc_reward_value') }}</label>
+          <input type="number" name="reward_value" min="1" required placeholder="{{ tr('web_gc_reward_value_ph') }}">
+        </div>
+        <div class="field">
+          <label>{{ tr('web_gc_prefix') }}</label>
+          <input name="prefix" value="GIFT" maxlength="20">
+        </div>
+        <div class="field">
+          <label>{{ tr('web_gc_expires_days') }}</label>
+          <input type="number" name="expires_days" min="1" placeholder="30">
+        </div>
+        <div class="field">
+          <label>{{ tr('web_gc_note') }}</label>
+          <input name="note" maxlength="200" placeholder="{{ tr('web_gc_note_ph') }}">
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">{{ tr('web_gc_create_btn') }}</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">{{ tr('web_gc_list_title', n=(gift_codes | length)) }}</div>
+      <div class="tabs" style="margin-bottom:0;">
+        <a class="tab-btn {% if gc_status == 'all' %}active{% endif %}" href="/admin/coupons?gc_status=all#giftcodes">{{ tr('web_gc_filter_all') }}</a>
+        <a class="tab-btn {% if gc_status == 'active' %}active{% endif %}" href="/admin/coupons?gc_status=active#giftcodes">{{ tr('web_gc_filter_active') }}</a>
+        <a class="tab-btn {% if gc_status == 'redeemed' %}active{% endif %}" href="/admin/coupons?gc_status=redeemed#giftcodes">{{ tr('web_gc_filter_redeemed') }}</a>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>{{ tr('web_gc_col_code') }}</th>
+            <th>{{ tr('web_gc_col_reward') }}</th>
+            <th>{{ tr('web_col_status') }}</th>
+            <th>{{ tr('web_gc_col_redeemed_by') }}</th>
+            <th>{{ tr('web_gc_col_expires') }}</th>
+            <th>{{ tr('web_gc_col_note') }}</th>
+            <th>{{ tr('web_col_actions') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for gc in gift_codes %}
+          {% set is_exp = (gc_expired_map or {}).get(gc.id, False) %}
+          <tr>
+            <td>
+              <div class="inline-form">
+                <code>{{ gc.code }}</code>
+                <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ gc.code }}">{{ tr('web_btn_copy') }}</button>
+              </div>
+              <div class="muted-sm">{{ gc.created_at | dt }}</div>
+            </td>
+            <td>
+              {% if gc.reward_type == 'points' %}
+                <span class="pill pill-amber">{{ tr('web_gc_badge_points') }}</span>
+                <strong>+{{ gc.reward_value }} {{ tr('web_points_unit') }}</strong>
+              {% else %}
+                <span class="pill pill-blue">{{ tr('web_gc_badge_balance') }}</span>
+                <strong>{{ gc.reward_value | vnd(web_lang) }}</strong>
+              {% endif %}
+            </td>
+            <td>
+              {% if gc.redeemed_by is not none %}
+                <span class="pill pill-blue">{{ tr('web_gc_status_redeemed') }}</span>
+              {% elif not gc.is_active %}
+                <span class="pill pill-gray">{{ tr('web_gc_status_disabled') }}</span>
+              {% elif is_exp %}
+                <span class="pill pill-red">{{ tr('web_gc_status_expired') }}</span>
+              {% else %}
+                <span class="pill pill-green">{{ tr('web_gc_status_active') }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if gc.redeemed_by is not none %}
+                <a href="/admin/users/{{ gc.redeemed_by }}">
+                  <strong>{{ gc.redeemed_user.full_name if gc.redeemed_user else ('U#' ~ gc.redeemed_by) }}</strong>
+                </a>
+                {% if gc.redeemed_user and gc.redeemed_user.username %}
+                  <div class="muted-sm">@{{ gc.redeemed_user.username }}</div>
+                {% endif %}
+                <div class="muted-sm">{{ gc.redeemed_at | dt }}</div>
+              {% else %}
+                <span class="muted-sm">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if gc.expires_at %}
+                <span class="{% if is_exp %}delta-neg{% else %}muted-sm{% endif %}">{{ gc.expires_at | dt }}</span>
+              {% else %}
+                <span class="muted-sm">∞</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if gc.note %}
+                <span>{{ gc.note }}</span>
+              {% else %}
+                <span class="muted-sm">—</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if gc.is_active and gc.redeemed_by is none %}
+                <form method="post" action="/admin/giftcodes/{{ gc.id }}/disable" data-confirm="{{ tr('web_gc_confirm_disable', code=gc.code) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button class="btn btn-danger btn-sm" type="submit">{{ tr('web_gc_btn_disable') }}</button>
+                </form>
+              {% else %}
+                <span class="muted-sm">—</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="muted">{{ tr('web_gc_empty') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 {% endblock %}

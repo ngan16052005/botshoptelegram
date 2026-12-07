@@ -176,6 +176,23 @@ WEB_MESSAGES: dict[str, dict[str, str]] = {
     "web_prod_empty": {"vi": "Chưa có sản phẩm nào.", "en": "No products yet."},
     "web_prod_no_match": {"vi": "Không có sản phẩm khớp bộ lọc.", "en": "No products match your filter."},
     "web_prod_confirm_delete": {"vi": "Xóa sản phẩm này?", "en": "Delete this product?"},
+    "web_prod_btn_tiers": {"vi": "🏷️ Giá sỉ", "en": "🏷️ Tiers"},
+    "web_prod_tiers_modal_title": {
+        "vi": "🏷️ Bậc giá sỉ (Wholesale Price Tiers)",
+        "en": "🏷️ Wholesale Price Tiers",
+    },
+    "web_prod_tiers_label": {
+        "vi": "Danh sách bậc giá (mỗi dòng: SL:Đơn_giá hoặc SL=Đơn_giá)",
+        "en": "Price tiers (one per line: min_qty:unit_price or min_qty=unit_price)",
+    },
+    "web_prod_tiers_hint": {
+        "vi": "Số lượng tối thiểu ≥ 2, đơn giá > 0. Để trống và lưu để xóa toàn bộ bậc giá sỉ.",
+        "en": "Minimum quantity ≥ 2, unit price > 0. Leave blank and save to clear all tiers.",
+    },
+    "web_prod_tiers_ph": {
+        "vi": "3:45000\n10:40000\n50=35000",
+        "en": "3:45000\n10:40000\n50=35000",
+    },
 
     # --- Stock ---
     "web_stock_title": {"vi": "Kho hàng số", "en": "Digital Inventory"},
@@ -358,6 +375,55 @@ WEB_MESSAGES: dict[str, dict[str, str]] = {
     "web_coupons_btn_on": {"vi": "Bật", "en": "Enable"},
     "web_coupons_empty": {"vi": "Chưa có mã giảm giá nào.", "en": "No coupons created yet."},
 
+    # --- Prepaid Gift Codes ---
+    "web_gc_section_title": {
+        "vi": "🎁 Mã quà tặng trả trước (Prepaid Gift Codes)",
+        "en": "🎁 Prepaid Gift Codes",
+    },
+    "web_gc_section_sub": {
+        "vi": "Tạo hàng loạt mã nạp ví hoặc cộng điểm dùng 1 lần — khách đổi bằng lệnh /redeem trên Bot",
+        "en": "Batch generate one-time wallet balance or reward point gift codes — redeemed via /redeem on Bot",
+    },
+    "web_gc_batch_title": {"vi": "✨ Tạo hàng loạt Gift Code", "en": "✨ Batch Generate Gift Codes"},
+    "web_gc_count": {"vi": "Số lượng mã (1–100)", "en": "Quantity (1–100)"},
+    "web_gc_reward_type": {"vi": "Loại phần thưởng", "en": "Reward Type"},
+    "web_gc_type_balance": {"vi": "💰 Cộng số dư Ví (VNĐ)", "en": "💰 Wallet Balance (VND)"},
+    "web_gc_type_points": {"vi": "🌟 Cộng Điểm thưởng", "en": "🌟 Reward Points"},
+    "web_gc_reward_value": {"vi": "Giá trị phần thưởng", "en": "Reward Value"},
+    "web_gc_reward_value_ph": {"vi": "VD: 50000 hoặc 25", "en": "e.g. 50000 or 25"},
+    "web_gc_prefix": {"vi": "Tiền tố mã (Prefix)", "en": "Code Prefix"},
+    "web_gc_expires_days": {
+        "vi": "Hết hạn sau (ngày, trống = ∞)",
+        "en": "Expires in (days, blank = ∞)",
+    },
+    "web_gc_note": {"vi": "Ghi chú chiến dịch (tùy chọn)", "en": "Campaign Note (optional)"},
+    "web_gc_note_ph": {"vi": "VD: Quà tri ân VIP", "en": "e.g. VIP appreciation drop"},
+    "web_gc_create_btn": {"vi": "🎁 Tạo Gift Codes", "en": "🎁 Generate Gift Codes"},
+    "web_gc_list_title": {"vi": "📋 Danh sách Gift Codes ({n})", "en": "📋 Gift Codes ({n})"},
+    "web_gc_filter_all": {"vi": "Tất cả", "en": "All"},
+    "web_gc_filter_active": {"vi": "🟢 Đang hoạt động", "en": "🟢 Active"},
+    "web_gc_filter_redeemed": {"vi": "🔵 Đã đổi", "en": "🔵 Redeemed"},
+    "web_gc_col_code": {"vi": "Mã Gift Code", "en": "Gift Code"},
+    "web_gc_col_reward": {"vi": "Phần thưởng", "en": "Reward"},
+    "web_gc_col_redeemed_by": {"vi": "Người đổi / Thời gian", "en": "Redeemed By / Time"},
+    "web_gc_col_expires": {"vi": "Hạn dùng", "en": "Expires"},
+    "web_gc_col_note": {"vi": "Ghi chú", "en": "Note"},
+    "web_gc_status_active": {"vi": "Khả dụng", "en": "Active"},
+    "web_gc_status_redeemed": {"vi": "Đã đổi", "en": "Redeemed"},
+    "web_gc_status_disabled": {"vi": "Đã vô hiệu hóa", "en": "Disabled"},
+    "web_gc_status_expired": {"vi": "Hết hạn", "en": "Expired"},
+    "web_gc_badge_balance": {"vi": "Ví", "en": "Balance"},
+    "web_gc_badge_points": {"vi": "Điểm", "en": "Points"},
+    "web_gc_btn_disable": {"vi": "Khóa mã", "en": "Disable"},
+    "web_gc_confirm_disable": {
+        "vi": "Vô hiệu hóa mã quà tặng {code}?",
+        "en": "Disable gift code {code}?",
+    },
+    "web_gc_empty": {
+        "vi": "Chưa có mã quà tặng nào khớp bộ lọc.",
+        "en": "No gift codes match this filter.",
+    },
+
     # --- Tickets ---
     "web_tickets_title": {"vi": "Hỗ trợ & Bảo hành", "en": "Support & Warranty"},
     "web_tickets_heading": {"vi": "Ticket Hỗ trợ & Bảo hành", "en": "Support & Warranty Tickets"},
@@ -482,6 +548,54 @@ WEB_MESSAGES: dict[str, dict[str, str]] = {
         "en": "⬇️ Download shop_backup.db (WAL-safe)",
     },
 
+    # Telegram Mini App & Automated Ops Hub
+    "web_miniapp_title": {
+        "vi": "📱 Telegram Mini App Storefront",
+        "en": "📱 Telegram Mini App Storefront",
+    },
+    "web_miniapp_https_ready": {"vi": "🟢 HTTPS Sẵn sàng", "en": "🟢 HTTPS Ready"},
+    "web_miniapp_https_needed": {
+        "vi": "🟡 Cần domain HTTPS công khai",
+        "en": "🟡 Public HTTPS Domain Required",
+    },
+    "web_miniapp_url_label": {"vi": "Đường dẫn Mini App (/app)", "en": "Mini App URL (/app)"},
+    "web_miniapp_open_btn": {"vi": "↗ Mở App", "en": "↗ Open App"},
+    "web_miniapp_hint": {
+        "vi": "Cấu hình trong @BotFather bằng lệnh /newapp hoặc /setmenubutton và đặt PUBLIC_BASE_URL=https://domain-cua-ban trong .env để kích hoạt nút Mini App trên Bot.",
+        "en": "Configure in @BotFather with /newapp or /setmenubutton and set PUBLIC_BASE_URL=https://your-domain in .env to activate the Mini App button on the Bot.",
+    },
+    "web_ops_title": {
+        "vi": "🛠️ Vận hành & Sao lưu Định kỳ (Ops & Backups)",
+        "en": "🛠️ Operations & Rolling Backups",
+    },
+    "web_ops_sub": {
+        "vi": "Chạy nhanh tác vụ bảo trì, gửi báo cáo doanh thu ngày tới Admin và quản lý sao lưu SQLite định kỳ",
+        "en": "Trigger maintenance tasks, dispatch the daily revenue digest to Admins, and manage rolling SQLite backups",
+    },
+    "web_ops_btn_expire": {
+        "vi": "🧹 Hết hạn lệnh nạp cũ (>30p)",
+        "en": "🧹 Expire Stale Deposits (>30m)",
+    },
+    "web_ops_btn_backup": {
+        "vi": "💾 Chạy Backup SQLite ngay",
+        "en": "💾 Run SQLite Backup Now",
+    },
+    "web_ops_btn_digest": {
+        "vi": "📊 Gửi Báo cáo Ngày tới Admin",
+        "en": "📊 Send Daily Digest to Admins",
+    },
+    "web_ops_backups_list": {
+        "vi": "📂 Bản sao lưu gần nhất (data/backups)",
+        "en": "📂 Recent Rolling Backups (data/backups)",
+    },
+    "web_ops_backups_col_file": {"vi": "Tên file", "en": "Filename"},
+    "web_ops_backups_col_size": {"vi": "Dung lượng", "en": "Size"},
+    "web_ops_backups_col_mtime": {"vi": "Cập nhật", "en": "Modified"},
+    "web_ops_backups_empty": {
+        "vi": "Chưa có bản sao lưu định kỳ nào trong data/backups.",
+        "en": "No rolling backup snapshots found in data/backups yet.",
+    },
+
     # --- Flash Messages ---
     "flash_cat_created": {"vi": "Đã tạo danh mục '{name}'", "en": "Created category '{name}'"},
     "flash_cat_updated": {"vi": "Đã cập nhật danh mục #{cid}", "en": "Updated category #{cid}"},
@@ -557,6 +671,74 @@ WEB_MESSAGES: dict[str, dict[str, str]] = {
         "en": "No ADMIN_IDS or NOTIFY_CHAT_ID configured in .env",
     },
     "flash_invalid_input": {"vi": "Dữ liệu không hợp lệ: {err}", "en": "Invalid input: {err}"},
+    "flash_prod_not_found": {
+        "vi": "Không tìm thấy sản phẩm #{pid}",
+        "en": "Product #{pid} not found",
+    },
+    "flash_tiers_saved": {
+        "vi": "Đã lưu {count} bậc giá sỉ cho sản phẩm #{pid}",
+        "en": "Saved {count} wholesale price tier(s) for product #{pid}",
+    },
+    "flash_tiers_cleared": {
+        "vi": "Đã xóa toàn bộ bậc giá sỉ cho sản phẩm #{pid}",
+        "en": "Cleared all wholesale price tiers for product #{pid}",
+    },
+    "flash_tiers_invalid_line": {
+        "vi": "Dòng {line} sai định dạng bậc giá (dùng SL:Đơn_giá hoặc SL=Đơn_giá, VD: 3:45000)",
+        "en": "Line {line} has invalid tier format (use min_qty:unit_price or min_qty=unit_price, e.g. 3:45000)",
+    },
+    "flash_tiers_min_qty": {
+        "vi": "Dòng {line}: số lượng tối thiểu phải từ 2 trở lên",
+        "en": "Line {line}: minimum quantity must be at least 2",
+    },
+    "flash_tiers_unit_price": {
+        "vi": "Dòng {line}: đơn giá sỉ phải lớn hơn 0",
+        "en": "Line {line}: unit price must be greater than 0",
+    },
+    "flash_tiers_duplicate_qty": {
+        "vi": "Trùng mốc số lượng tối thiểu ({qty}) trong danh sách bậc giá",
+        "en": "Duplicate minimum quantity ({qty}) in wholesale price tiers",
+    },
+    "flash_gc_batch_created": {
+        "vi": "Đã tạo {count} Gift Code: {codes}",
+        "en": "Generated {count} gift code(s): {codes}",
+    },
+    "flash_gc_disabled": {
+        "vi": "Đã vô hiệu hóa Gift Code #{gid}",
+        "en": "Disabled gift code #{gid}",
+    },
+    "flash_gc_not_found": {
+        "vi": "Không tìm thấy Gift Code #{gid}",
+        "en": "Gift code #{gid} not found",
+    },
+    "flash_gc_invalid_expires": {
+        "vi": "Số ngày hết hạn phải là số nguyên dương (> 0)",
+        "en": "Expiry days must be a positive integer (> 0)",
+    },
+    "flash_ops_expired_deposits": {
+        "vi": "Đã chuyển hết hạn {count} lệnh nạp quá hạn chưa gửi bill",
+        "en": "Expired {count} stale unreceipted pending deposit(s)",
+    },
+    "flash_ops_backup_created": {
+        "vi": "Đã tạo bản sao lưu SQLite định kỳ: {filename}",
+        "en": "Created rolling SQLite backup: {filename}",
+    },
+    "flash_ops_backup_skipped": {
+        "vi": "Bỏ qua sao lưu SQLite (không dùng SQLite cục bộ hoặc chưa tìm thấy file DB)",
+        "en": "Skipped SQLite backup (non-SQLite database or DB file not found)",
+    },
+    "flash_ops_digest_sent": {
+        "vi": "Đã gửi báo cáo ngày {date} tới {sent}/{total} Admin Telegram",
+        "en": "Sent daily digest ({date}) to {sent}/{total} Telegram admin(s)",
+    },
+    "flash_ops_digest_failed": {
+        "vi": "Không thể gửi báo cáo ngày {date} tới Admin nào (0/{total})",
+        "en": "Failed sending daily digest ({date}) to any admin (0/{total})",
+    },
+    "flash_ops_digest_no_admins": {
+        "vi": "Chưa cấu hình ADMIN_IDS trong .env để gửi báo cáo ngày",
+        "en": "No ADMIN_IDS configured in .env for daily digest",
+    },
 }
 
 

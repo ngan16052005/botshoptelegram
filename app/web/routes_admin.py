@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
+import logging
 import math
 import sqlite3
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
@@ -31,6 +34,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
+from app.bot.handlers.profile import is_valid_https_miniapp_url
 from app.bot.notifications import (
     notify_admins,
     notify_deposit_approved,
@@ -41,7 +45,7 @@ from app.bot.notifications import (
     notify_ticket_reply_to_user,
     notify_user,
 )
-from app.bot.utils import esc, fmt_dt, fmt_vnd, status_badge
+from app.bot.utils import VN_TZ, esc, fmt_dt, fmt_vnd, status_badge
 from app.config import get_settings
 from app.database import get_db_session
 from app.i18n import normalize_lang, t
@@ -80,6 +84,11 @@ from app.services.engagement_service import (
     get_products_rating_map,
     pop_restock_subscribers,
 )
+from app.services.ops_scheduler import (
+    build_daily_digest_text,
+    expire_stale_pending_deposits,
+    run_sqlite_rolling_backup,
+)
 from app.services.order_service import (
     OrderError,
     fulfill_manual_order,
@@ -89,6 +98,14 @@ from app.services.order_service import (
     refund_order,
 )
 from app.services.payment_service import approve_deposit, list_deposits, reject_deposit
+from app.services.pricing_service import (
+    GiftCodeError,
+    create_gift_codes_batch,
+    disable_gift_code,
+    get_products_tiers_map,
+    list_gift_codes,
+    set_product_price_tiers,
+)
 from app.services.settings_service import get_all_settings, update_settings_bulk
 from app.services.stats_service import get_dashboard_stats
 from app.services.stock_service import (
@@ -132,6 +149,9 @@ templates.env.filters["badge"] = status_badge
 
 router = APIRouter()
 
+logger = logging.getLogger(__name__)
+ROLLING_BACKUP_DIR = Path("data/backups")
+
 LANG_COOKIE_NAME = "botshop_admin_lang"
 _CSV_FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
@@ -141,10 +161,80 @@ def _get_web_lang(request: Request) -> str:
 
 
 def _redirect_msg(url: str, msg: str, kind: str = "ok") -> RedirectResponse:
-    sep = "&" if "?" in url else "?"
-    return RedirectResponse(
-        url=f"{url}{sep}flash={quote(msg)}&kind={quote(kind)}", status_code=303
-    )
+    base, frag = (url.split("#", 1) + [""])[:2]
+    sep = "&" if "?" in base else "?"
+    target = f"{base}{sep}flash={quote(msg)}&kind={quote(kind)}"
+    if frag:
+        target = f"{target}#{frag}"
+    return RedirectResponse(url=target, status_code=303)
+
+
+def _parse_tiers_text(raw_text: str, wlang: str) -> tuple[list[tuple[int, int]], str | None]:
+    """Parse multiline `min_qty:unit_price` or `min_qty=unit_price` wholesale tier lines."""
+    parsed: list[tuple[int, int]] = []
+    seen_qtys: set[int] = set()
+    for line_no, raw_line in enumerate((raw_text or "").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line:
+            continue
+        sep = ":" if ":" in line else ("=" if "=" in line else None)
+        if sep is None:
+            return [], wt("flash_tiers_invalid_line", wlang, line=line_no)
+        parts = line.split(sep)
+        if len(parts) != 2:
+            return [], wt("flash_tiers_invalid_line", wlang, line=line_no)
+        qty_str = parts[0].strip()
+        price_str = parts[1].strip()
+        if not qty_str or not price_str:
+            return [], wt("flash_tiers_invalid_line", wlang, line=line_no)
+        try:
+            mq = int(qty_str)
+            up = int(price_str)
+        except ValueError:
+            return [], wt("flash_tiers_invalid_line", wlang, line=line_no)
+        if mq < 2:
+            return [], wt("flash_tiers_min_qty", wlang, line=line_no)
+        if up <= 0:
+            return [], wt("flash_tiers_unit_price", wlang, line=line_no)
+        if mq in seen_qtys:
+            return [], wt("flash_tiers_duplicate_qty", wlang, qty=mq)
+        seen_qtys.add(mq)
+        parsed.append((mq, up))
+    return parsed, None
+
+
+def _is_dt_expired(dt: datetime | None, now_utc: datetime) -> bool:
+    if dt is None:
+        return False
+    aware = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    return aware < now_utc
+
+
+def _list_rolling_backups(backup_dir: Path | None = None) -> list[dict[str, Any]]:
+    root = backup_dir if backup_dir is not None else ROLLING_BACKUP_DIR
+    if not root.exists() or not root.is_dir():
+        return []
+    entries: list[tuple[float, dict[str, Any]]] = []
+    for entry in root.glob("shop_*.db"):
+        if not entry.is_file():
+            continue
+        try:
+            st = entry.stat()
+        except OSError:
+            continue
+        mtime_dt = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
+        entries.append(
+            (
+                st.st_mtime,
+                {
+                    "filename": entry.name,
+                    "size_kb": round(st.st_size / 1024.0, 1),
+                    "mtime": fmt_dt(mtime_dt),
+                },
+            )
+        )
+    entries.sort(key=lambda item: (item[0], item[1]["filename"]), reverse=True)
+    return [item[1] for item in entries]
 
 
 def _require_admin(request: Request) -> dict[str, str] | None:
@@ -378,7 +468,13 @@ async def admin_products_page(
     settings_map = await get_all_settings(session)
     categories = await list_categories(session, active_only=False)
     products = await list_products(session, active_only=False, limit=300)
-    rating_map = await get_products_rating_map(session, [p.product.id for p in products])
+    product_ids = [p.product.id for p in products]
+    rating_map = await get_products_rating_map(session, product_ids)
+    tiers_map = await get_products_tiers_map(session, product_ids)
+    tier_text_map = {
+        pid: "\n".join(f"{tier.min_qty}:{tier.unit_price}" for tier in tlist)
+        for pid, tlist in tiers_map.items()
+    }
     return templates.TemplateResponse(
         request,
         "products.html",
@@ -390,6 +486,8 @@ async def admin_products_page(
             categories=categories,
             products=products,
             rating_map=rating_map,
+            tiers_map=tiers_map,
+            tier_text_map=tier_text_map,
         ),
     )
 
@@ -659,6 +757,45 @@ async def web_delete_product(
     await delete_product(session, pid)
     await session.commit()
     return _redirect_msg("/admin/products", wt("flash_prod_deleted", wlang, pid=pid))
+
+
+@router.post("/admin/products/{product_id}/tiers")
+async def web_set_product_tiers(
+    product_id: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    tiers_text: str = Form(""),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    parsed_tiers, err_msg = _parse_tiers_text(tiers_text, wlang)
+    if err_msg is not None:
+        return _redirect_msg("/admin/products", err_msg, kind="err")
+
+    prod = await session.get(Product, product_id)
+    if prod is None:
+        return _redirect_msg(
+            "/admin/products", wt("flash_prod_not_found", wlang, pid=product_id), kind="err"
+        )
+
+    try:
+        saved = await set_product_price_tiers(session, product_id, parsed_tiers)
+        await session.commit()
+    except ValueError as exc:
+        return _redirect_msg("/admin/products", str(exc), kind="err")
+
+    if not saved:
+        return _redirect_msg(
+            "/admin/products", wt("flash_tiers_cleared", wlang, pid=product_id)
+        )
+    return _redirect_msg(
+        "/admin/products",
+        wt("flash_tiers_saved", wlang, pid=product_id, count=len(saved)),
+    )
 
 
 # --- Digital Inventory (Stock) ---
@@ -1545,7 +1682,9 @@ async def web_toggle_user_ban(
 
 @router.get("/admin/coupons", response_class=HTMLResponse)
 async def admin_coupons_page(
-    request: Request, session: AsyncSession = Depends(get_db_session)
+    request: Request,
+    gc_status: str = "all",
+    session: AsyncSession = Depends(get_db_session),
 ) -> Any:
     sess = _require_admin(request)
     if not sess:
@@ -1553,6 +1692,25 @@ async def admin_coupons_page(
 
     settings_map = await get_all_settings(session)
     coupons = await list_coupons(session)
+
+    raw_gc = (gc_status or "all").strip().lower()
+    if raw_gc in ("active", "unused"):
+        norm_gc_status = "active"
+        svc_gc_status = "unused"
+    elif raw_gc == "redeemed":
+        norm_gc_status = "redeemed"
+        svc_gc_status = "redeemed"
+    elif raw_gc == "disabled":
+        norm_gc_status = "disabled"
+        svc_gc_status = "disabled"
+    else:
+        norm_gc_status = "all"
+        svc_gc_status = "all"
+
+    gift_codes = await list_gift_codes(session, status=svc_gc_status, limit=80)
+    now_utc = utcnow()
+    gc_expired_map = {gc.id: _is_dt_expired(gc.expires_at, now_utc) for gc in gift_codes}
+
     return templates.TemplateResponse(
         request,
         "coupons.html",
@@ -1562,6 +1720,9 @@ async def admin_coupons_page(
             "coupons",
             settings_map["shop_name"],
             coupons=coupons,
+            gift_codes=gift_codes,
+            gc_status=norm_gc_status,
+            gc_expired_map=gc_expired_map,
         ),
     )
 
@@ -1630,6 +1791,94 @@ async def web_delete_coupon(
     await delete_coupon(session, cid)
     await session.commit()
     return _redirect_msg("/admin/coupons", wt("flash_coupon_deleted", wlang))
+
+
+# --- Prepaid Gift Codes ---
+
+
+@router.post("/admin/giftcodes/batch")
+async def web_create_giftcodes_batch(
+    request: Request,
+    csrf_token: str = Form(...),
+    count: int = Form(1),
+    reward_type: str = Form("balance"),
+    reward_value: int = Form(...),
+    prefix: str = Form("GIFT"),
+    expires_days: str = Form(""),
+    note: str = Form(""),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    expires_at: datetime | None = None
+    raw_exp = (expires_days or "").strip()
+    if raw_exp:
+        try:
+            days_int = int(raw_exp)
+        except ValueError:
+            return _redirect_msg(
+                "/admin/coupons#giftcodes",
+                wt("flash_gc_invalid_expires", wlang),
+                kind="err",
+            )
+        if days_int <= 0:
+            return _redirect_msg(
+                "/admin/coupons#giftcodes",
+                wt("flash_gc_invalid_expires", wlang),
+                kind="err",
+            )
+        expires_at = datetime.now(timezone.utc) + timedelta(days=days_int)
+
+    try:
+        created = await create_gift_codes_batch(
+            session,
+            count=count,
+            reward_type=reward_type,
+            reward_value=reward_value,
+            prefix=prefix,
+            note=note,
+            expires_at=expires_at,
+        )
+        await session.commit()
+    except GiftCodeError as exc:
+        return _redirect_msg("/admin/coupons#giftcodes", str(exc), kind="err")
+
+    preview = ", ".join(gc.code for gc in created[:3])
+    if len(created) > 3:
+        preview += f", ... (+{len(created) - 3})"
+    return _redirect_msg(
+        "/admin/coupons#giftcodes",
+        wt("flash_gc_batch_created", wlang, count=len(created), codes=preview),
+    )
+
+
+@router.post("/admin/giftcodes/{gift_code_id}/disable")
+async def web_disable_giftcode(
+    gift_code_id: int,
+    request: Request,
+    csrf_token: str = Form(...),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    disabled = await disable_gift_code(session, gift_code_id)
+    if not disabled:
+        return _redirect_msg(
+            "/admin/coupons#giftcodes",
+            wt("flash_gc_not_found", wlang, gid=gift_code_id),
+            kind="err",
+        )
+    await session.commit()
+    return _redirect_msg(
+        "/admin/coupons#giftcodes",
+        wt("flash_gc_disabled", wlang, gid=gift_code_id),
+    )
 
 
 # --- Tickets ---
@@ -1754,6 +2003,10 @@ async def admin_settings_page(
         },
     }
 
+    miniapp_url = f"{cfg.normalized_base_url}/app"
+    miniapp_https_ready = is_valid_https_miniapp_url(miniapp_url)
+    backups = _list_rolling_backups()
+
     return templates.TemplateResponse(
         request,
         "settings.html",
@@ -1765,6 +2018,9 @@ async def admin_settings_page(
             s=settings_map,
             sys_health=sys_health,
             base_url=cfg.normalized_base_url,
+            miniapp_url=miniapp_url,
+            miniapp_https_ready=miniapp_https_ready,
+            backups=backups,
             is_sqlite=cfg.is_sqlite,
             has_sepay=bool(cfg.sepay_api_key),
             has_payos=bool(cfg.payos_checksum_key),
@@ -1921,4 +2177,108 @@ async def web_download_backup(request: Request) -> Any:
         filename="shop_backup.db",
         media_type="application/octet-stream",
         background=BackgroundTask(lambda: tmp_path.unlink(missing_ok=True)),
+    )
+
+
+# --- Automated Operations Hub ---
+
+
+@router.post("/admin/ops/expire-deposits")
+async def web_ops_expire_deposits(
+    request: Request,
+    csrf_token: str = Form(...),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    expired_count = await expire_stale_pending_deposits(session, older_than_minutes=30)
+    await session.commit()
+    return _redirect_msg(
+        "/admin/settings",
+        wt("flash_ops_expired_deposits", wlang, count=expired_count),
+    )
+
+
+@router.post("/admin/ops/run-backup")
+async def web_ops_run_backup(
+    request: Request,
+    csrf_token: str = Form(...),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    cfg = get_settings()
+    try:
+        backup_path = await asyncio.to_thread(
+            run_sqlite_rolling_backup,
+            cfg.database_url,
+            ROLLING_BACKUP_DIR,
+        )
+    except Exception as exc:
+        logger.exception("Manual rolling SQLite backup failed: %s", exc)
+        return _redirect_msg(
+            "/admin/settings",
+            wt("flash_ops_backup_skipped", wlang),
+            kind="err",
+        )
+
+    if backup_path is None:
+        return _redirect_msg(
+            "/admin/settings",
+            wt("flash_ops_backup_skipped", wlang),
+            kind="err",
+        )
+    return _redirect_msg(
+        "/admin/settings",
+        wt("flash_ops_backup_created", wlang, filename=backup_path.name),
+    )
+
+
+@router.post("/admin/ops/send-digest")
+async def web_ops_send_digest(
+    request: Request,
+    csrf_token: str = Form(...),
+    session: AsyncSession = Depends(get_db_session),
+) -> RedirectResponse:
+    if not _require_admin(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    verify_csrf_token(request, csrf_token)
+    wlang = _get_web_lang(request)
+
+    today_vn = datetime.now(VN_TZ).strftime("%Y-%m-%d")
+    digest_text = await build_daily_digest_text(session, today_vn)
+
+    bot = getattr(request.app.state, "bot", None)
+    if bot is None:
+        return _redirect_msg("/admin/settings", wt("flash_bot_offline", wlang), kind="err")
+
+    cfg = get_settings()
+    admin_ids = cfg.admin_id_list
+    if not admin_ids:
+        return _redirect_msg(
+            "/admin/settings", wt("flash_ops_digest_no_admins", wlang), kind="err"
+        )
+
+    sent = 0
+    for admin_id in admin_ids:
+        try:
+            await bot.send_message(chat_id=admin_id, text=digest_text, parse_mode="HTML")
+            sent += 1
+        except Exception as exc:
+            logger.warning("Failed sending daily digest to admin %s: %s", admin_id, exc)
+
+    if sent == 0:
+        return _redirect_msg(
+            "/admin/settings",
+            wt("flash_ops_digest_failed", wlang, date=today_vn, total=len(admin_ids)),
+            kind="err",
+        )
+    return _redirect_msg(
+        "/admin/settings",
+        wt("flash_ops_digest_sent", wlang, date=today_vn, sent=sent, total=len(admin_ids)),
     )

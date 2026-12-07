@@ -140,6 +140,27 @@
       </form>
     </div>
 
+    <!-- Telegram Mini App Storefront Card -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">{{ tr('web_miniapp_title') }}</div>
+        <span class="pill {% if miniapp_https_ready %}pill-green{% else %}pill-amber{% endif %}">
+          {{ tr('web_miniapp_https_ready') if miniapp_https_ready else tr('web_miniapp_https_needed') }}
+        </span>
+      </div>
+      <div class="field">
+        <label>{{ tr('web_miniapp_url_label') }}</label>
+        <div class="inline-form">
+          <div class="code-box" style="flex:1">{{ miniapp_url }}</div>
+          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ miniapp_url }}">{{ tr('web_btn_copy') }}</button>
+          {% if miniapp_url.startswith('https://') or miniapp_url.startswith('http://') %}
+            <a class="btn btn-primary btn-sm" href="{{ miniapp_url }}" target="_blank" rel="noopener noreferrer">{{ tr('web_miniapp_open_btn') }}</a>
+          {% endif %}
+        </div>
+      </div>
+      <p class="muted-sm">{{ tr('web_miniapp_hint') }}</p>
+    </div>
+
     <div class="card">
       <div class="card-header"><div class="card-title">{{ tr('web_webhooks_title') }}</div></div>
       <p class="muted-sm" style="margin-bottom:10px;">
@@ -204,13 +225,65 @@
       </form>
     </div>
 
+    <!-- Operations & Rolling Backups Card -->
     <div class="card">
-      <div class="card-header"><div class="card-title">{{ tr('web_backup_title') }}</div></div>
-      {% if is_sqlite %}
-        <a class="btn btn-success" href="/admin/backup">{{ tr('web_backup_dl_btn') }}</a>
-      {% else %}
-        <div class="code-box">docker compose exec postgres pg_dump -U shopuser shopdb &gt; backup.sql</div>
-      {% endif %}
+      <div class="card-header">
+        <div>
+          <div class="card-title">{{ tr('web_ops_title') }}</div>
+          <div class="muted-sm" style="margin-top:2px;">{{ tr('web_ops_sub') }}</div>
+        </div>
+      </div>
+
+      <div class="inline-form" style="margin-bottom:12px;">
+        <form method="post" action="/admin/ops/expire-deposits">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_ops_btn_expire') }}</button>
+        </form>
+        <form method="post" action="/admin/ops/run-backup">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-primary btn-sm" type="submit">{{ tr('web_ops_btn_backup') }}</button>
+        </form>
+        <form method="post" action="/admin/ops/send-digest">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="btn btn-ghost btn-sm" type="submit">{{ tr('web_ops_btn_digest') }}</button>
+        </form>
+      </div>
+
+      <div style="margin-bottom:14px;">
+        {% if is_sqlite %}
+          <a class="btn btn-success btn-sm" href="/admin/backup">{{ tr('web_backup_dl_btn') }}</a>
+        {% else %}
+          <div class="code-box">docker compose exec postgres pg_dump -U shopuser shopdb &gt; backup.sql</div>
+        {% endif %}
+      </div>
+
+      <div class="section-divider">
+        <div class="muted-sm" style="margin-bottom:8px;font-weight:600;">{{ tr('web_ops_backups_list') }}</div>
+        {% if backups %}
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{{ tr('web_ops_backups_col_file') }}</th>
+                  <th>{{ tr('web_ops_backups_col_size') }}</th>
+                  <th>{{ tr('web_ops_backups_col_mtime') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+              {% for bk in backups %}
+                <tr>
+                  <td><code>{{ bk.filename }}</code></td>
+                  <td>{{ bk.size_kb }} KB</td>
+                  <td class="muted-sm">{{ bk.mtime }}</td>
+                </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="muted-sm">{{ tr('web_ops_backups_empty') }}</div>
+        {% endif %}
+      </div>
     </div>
   </div>
 </div>
