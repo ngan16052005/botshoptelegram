@@ -140,27 +140,6 @@
       </form>
     </div>
 
-    <!-- Telegram Mini App Storefront Card -->
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">{{ tr('web_miniapp_title') }}</div>
-        <span class="pill {% if miniapp_https_ready %}pill-green{% else %}pill-amber{% endif %}">
-          {{ tr('web_miniapp_https_ready') if miniapp_https_ready else tr('web_miniapp_https_needed') }}
-        </span>
-      </div>
-      <div class="field">
-        <label>{{ tr('web_miniapp_url_label') }}</label>
-        <div class="inline-form">
-          <div class="code-box" style="flex:1">{{ miniapp_url }}</div>
-          <button class="btn btn-ghost btn-sm" type="button" data-copy="{{ miniapp_url }}">{{ tr('web_btn_copy') }}</button>
-          {% if miniapp_url.startswith('https://') or miniapp_url.startswith('http://') %}
-            <a class="btn btn-primary btn-sm" href="{{ miniapp_url }}" target="_blank" rel="noopener noreferrer">{{ tr('web_miniapp_open_btn') }}</a>
-          {% endif %}
-        </div>
-      </div>
-      <p class="muted-sm">{{ tr('web_miniapp_hint') }}</p>
-    </div>
-
     <div class="card">
       <div class="card-header"><div class="card-title">{{ tr('web_webhooks_title') }}</div></div>
       <p class="muted-sm" style="margin-bottom:10px;">

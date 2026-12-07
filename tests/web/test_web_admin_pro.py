@@ -363,7 +363,7 @@ def test_gift_codes_batch_filter_disable_and_bilingual_rendering(
         assert "Tạo Gift Codes" in r_vi.text
 
 
-def test_settings_miniapp_card_and_ops_hub_end_to_end(
+def test_settings_ops_hub_end_to_end(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     app = _setup_app(
@@ -376,30 +376,18 @@ def test_settings_miniapp_card_and_ops_hub_end_to_end(
     with TestClient(app) as client:
         csrf = _login(client)
 
-        # 1. Localhost URL shows HTTPS warning badge + BotFather hints
-        r_local = client.get("/admin/settings")
-        assert r_local.status_code == 200
-        assert "http://localhost:8080/app" in r_local.text
-        assert "/newapp" in r_local.text
-        assert "/setmenubutton" in r_local.text
-        assert "Cần domain HTTPS công khai" in r_local.text
-        assert "/admin/ops/expire-deposits" in r_local.text
-        assert "/admin/ops/run-backup" in r_local.text
-        assert "/admin/ops/send-digest" in r_local.text
-
-        # Switch PUBLIC_BASE_URL to public HTTPS domain -> HTTPS Ready badge
-        monkeypatch.setenv("PUBLIC_BASE_URL", "https://shop.example.com")
-        get_settings.cache_clear()
-        r_https = client.get("/admin/settings")
-        assert r_https.status_code == 200
-        assert "https://shop.example.com/app" in r_https.text
-        assert "HTTPS Sẵn sàng" in r_https.text
+        # 1. Settings page renders Operations & Rolling Backups controls (no Mini App card)
+        r_vi = client.get("/admin/settings")
+        assert r_vi.status_code == 200
+        assert "/admin/ops/expire-deposits" in r_vi.text
+        assert "/admin/ops/run-backup" in r_vi.text
+        assert "/admin/ops/send-digest" in r_vi.text
+        assert "Mini App" not in r_vi.text
 
         client.get("/admin/lang/en")
-        r_https_en = client.get("/admin/settings")
-        assert r_https_en.status_code == 200
-        assert "HTTPS Ready" in r_https_en.text
-        assert "Operations &amp; Rolling Backups" in r_https_en.text
+        r_en = client.get("/admin/settings")
+        assert r_en.status_code == 200
+        assert "Operations &amp; Rolling Backups" in r_en.text
         client.get("/admin/lang/vi")
 
         # 2. Expire stale pending deposits (>30 min without receipt only)

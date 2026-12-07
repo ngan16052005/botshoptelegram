@@ -7,7 +7,6 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
-    WebAppInfo,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
@@ -79,17 +78,8 @@ def cancel_inline_kb(back_cb: str = "home", lang: str = "vi") -> InlineKeyboardM
     return kb.as_markup()
 
 
-def welcome_quick_kb(lang: str = "vi", miniapp_url: str | None = None) -> InlineKeyboardMarkup:
-    from app.bot.handlers.profile import is_valid_https_miniapp_url
-
+def welcome_quick_kb(lang: str = "vi") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    if miniapp_url and is_valid_https_miniapp_url(miniapp_url):
-        kb.row(
-            InlineKeyboardButton(
-                text=tp("kb_open_miniapp", lang),
-                web_app=WebAppInfo(url=miniapp_url.strip()),
-            )
-        )
     kb.row(InlineKeyboardButton(text=ts("kb_checkin", lang), callback_data="checkin:do"))
     kb.row(
         InlineKeyboardButton(text=ts("kb_bestsellers", lang), callback_data="shop:best"),

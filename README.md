@@ -1,17 +1,16 @@
-# Telegram Hybrid Sales Bot + Mini App + Web Admin Dashboard
+# Telegram Hybrid Sales Bot + Web Admin Dashboard
 
-Hệ thống thương mại điện tử Telegram **All-in-One** chạy gọn nhẹ trong 1 tiến trình thống nhất (**Python 3.12 + aiogram 3 + FastAPI + SQLAlchemy 2 Async**), song ngữ **Tiếng Việt / English**, tối ưu cho VPS từ 1GB RAM.
+Hệ thống thương mại điện tử Telegram **All-in-One** chạy gọn nhẹ trong 1 tiến trình thống nhất (**Python 3.12 + aiogram 3 + FastAPI + SQLAlchemy 2 Async**), giao dịch trực tiếp 100% trên Bot Telegram + quản trị trên Web Admin Dashboard, song ngữ **Tiếng Việt / English**, tối ưu cho VPS từ 1GB RAM.
 
 ## Tính năng chính
 
-### 1. Storefront & Telegram Mini App (`/app`)
-- **Telegram Web App (Mini App)** chạy trực tiếp trong Telegram, xác thực `initData` chuẩn **HMAC-SHA256 `WebAppData`**, tự nhận diện theme Dark/Light của Telegram.
+### 1. Trải nghiệm mua sắm trực tiếp trên Bot Telegram
 - **Mô hình bán hàng kết hợp (Hybrid)**:
   - `digital_auto`: nạp kho text hoặc file `.txt` (chống trùng SHA-256), khóa tồn kho atomic chống giao trùng, giao tức thì, tự xuất `.txt` khi mua số lượng lớn.
   - `manual_service`: thu ghi chú khách hàng, đẩy thẻ xử lý cho Admin (Nhận xử lý / Giao kết quả / Hoàn tiền).
 - **Giá sỉ theo bậc số lượng (`ProductPriceTier`)**: tự động giảm đơn giá khi mua số lượng lớn, hiển thị bảng bậc giá trên thẻ sản phẩm và khớp từng đồng khi thanh toán.
 - **Inline Mode & Affiliate Deep-Link**: gõ `@your_bot <từ khóa>` chia sẻ thẻ sản phẩm ở bất kỳ chat nào kèm link `?start=buy_<pid>_ref_<tg_id>`.
-- **Hạng VIP, Điểm danh & Đánh giá**: hạng thành viên tự động (`Member / Silver / Gold / Diamond`), chuỗi điểm danh 7 ngày (`+3` điểm thưởng), danh sách yêu thích, thông báo có hàng (Restock Alert), đánh giá đã xác thực mua hàng.
+- **Thẻ hồ sơ VIP (`/profile`), Điểm danh (`/checkin`) & Đánh giá**: hạng thành viên tự động (`Member / Silver / Gold / Diamond`), chuỗi điểm danh 7 ngày (`+3` điểm thưởng), danh sách yêu thích, thông báo có hàng (Restock Alert), đánh giá đã xác thực mua hàng.
 
 ### 2. Thanh toán, Gift Code & Sổ cái kiểm toán
 - **VietQR động** (`NAP<id>`) + **mã nạp cá nhân** (`NAPU<user_id>`) + Webhook tự động chống cộng trùng:
@@ -54,18 +53,17 @@ Botbanhang/
 │   │                                # pricing, engagement, ops_scheduler, stock, ticket...)
 │   └── web/
 │       ├── i18n.py                  # Từ điển Web Admin (VI/EN)
-│       ├── security/                # Session/CSRF Admin Auth & Telegram Mini App HMAC Auth
-│       ├── routes/                  # FastAPI Routers (admin, miniapp, webhook)
-│       ├── static/                  # CSS & JS (admin, miniapp)
+│       ├── security/                # Session & CSRF Admin Auth
+│       ├── routes/                  # FastAPI Routers (admin, webhook)
+│       ├── static/                  # CSS & JS cho Web Admin
 │       └── templates/
-│           ├── admin/               # 11 Jinja2 templates cho Web Admin Dashboard
-│           └── miniapp/             # Template cho Telegram Mini App (/app)
+│           └── admin/               # 11 Jinja2 templates cho Web Admin Dashboard
 ├── deploy/                          # Cấu hình Docker/Caddy/Nginx/systemd/Nodaroo VPS
 ├── scripts/                         # Tiện ích khởi tạo dữ liệu mẫu (seed_demo.py)
 ├── tests/
 │   ├── core/                        # Test dịch vụ lõi, thanh toán, giá sỉ, gift code, ops
 │   ├── bot/                         # Test 12 router Bot, Inline, Profile, Gift Code, Admin Bot
-│   └── web/                         # Test Telegram Mini App & Web Admin Dashboard
+│   └── web/                         # Test Web Admin Dashboard
 ├── Dockerfile
 ├── docker-compose.yml
 ├── pyproject.toml
@@ -90,7 +88,7 @@ cp .env.example .env
 # (Tùy chọn) Tạo dữ liệu sản phẩm mẫu:
 python -m scripts.seed_demo
 
-# Khởi chạy Bot + Mini App (/app) + Web Admin (/admin):
+# Khởi chạy Bot + Web Admin Dashboard (http://localhost:8080/admin):
 python -m app.main
 ```
 
@@ -127,6 +125,5 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now botbanhang
 ```
 
-### Kích hoạt Inline Mode & Menu Mini App trên `@BotFather`
-- `/setinline` -> chọn bot -> nhập gợi ý tìm kiếm (VD: `Tìm sản phẩm...`).
-- `/setmenubutton` -> chọn bot -> dán `https://<your-https-domain>/app` -> đặt tên nút `🛍️ Shop`.
+### Kích hoạt Inline Mode trên `@BotFather`
+- Gõ `/setinline` -> chọn bot -> nhập gợi ý tìm kiếm (VD: `Tìm sản phẩm...`) để khách gõ `@your_bot <từ khóa>` chia sẻ sản phẩm trực tiếp trong mọi cuộc trò chuyện.

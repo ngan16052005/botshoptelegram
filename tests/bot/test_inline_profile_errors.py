@@ -17,11 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.bot.error_handler import on_bot_error, register_error_handler
 from app.bot.handlers import inline as inline_handlers
 from app.bot.handlers import profile as profile_handlers
-from app.bot.handlers.profile import (
-    is_valid_https_miniapp_url,
-    profile_kb,
-    resolve_miniapp_url,
-)
+from app.bot.handlers.profile import profile_kb
 from app.bot.i18n.pro import PRO_MESSAGES, tp
 from app.config import get_settings
 from app.services.catalog_service import create_category, create_product
@@ -448,6 +444,7 @@ async def test_profile_command_and_callback_bilingual_card_contents(
         "orders:list",
         "aff:menu",
         "profile:lang",
+        "gift:prompt",
     ]
     assert all(b.web_app is None for b in _all_buttons(vi_kb))
 
@@ -492,76 +489,22 @@ async def test_profile_command_and_callback_bilingual_card_contents(
     get_settings.cache_clear()
 
 
-# --- 6. Profile Mini App HTTPS Guard & profile:lang Callback ---
+# --- 6. Profile Native Keyboard & profile:lang Callback ---
 
 @pytest.mark.asyncio
-async def test_profile_miniapp_https_guard_and_lang_callback(
+async def test_profile_native_keyboard_and_lang_callback(
     db_session: AsyncSession,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # URL validation unit matrix
-    assert is_valid_https_miniapp_url("https://shop.example.com") is True
-    assert is_valid_https_miniapp_url("https://sub.shop.example.com/app") is True
-    assert resolve_miniapp_url("https://shop.example.com/") == "https://shop.example.com/app"
-    assert resolve_miniapp_url("https://shop.example.com/app") == "https://shop.example.com/app"
+    kb_vi = profile_kb("vi")
+    assert all(b.web_app is None for b in _all_buttons(kb_vi))
+    assert any(b.callback_data == "gift:prompt" for b in _all_buttons(kb_vi))
 
-    for bad_url in (
-        "",
-        None,
-        "http://localhost:8080",
-        "https://localhost:8443",
-        "http://shop.example.com",
-        "https://127.0.0.1",
-        "https://192.168.1.50",
-        "https://10.0.0.1",
-        "https://internal",
-        "javascript:alert(1)",
-        "https://user:pass@shop.example.com",
-    ):
-        assert is_valid_https_miniapp_url(bad_url) is False, f"Should reject {bad_url!r}"
-        kb_bad = profile_kb("vi", miniapp_url=bad_url)
-        assert all(b.web_app is None for b in _all_buttons(kb_bad))
+    kb_en = profile_kb("en")
+    assert all(b.web_app is None for b in _all_buttons(kb_en))
+    assert any(b.text == "🎁 Redeem Gift Code" for b in _all_buttons(kb_en))
 
-    user, _ = await get_or_create_user(db_session, tg_id=860001, full_name="MiniApp Tester")
+    user, _ = await get_or_create_user(db_session, tg_id=860001, full_name="Profile Tester")
     fsm = _make_fsm(user_id=user.tg_id)
-
-    # HTTPS public URL -> WebApp button present with /app
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://shop.example.com")
-    get_settings.cache_clear()
-    try:
-        msg_https = _make_message(text="/profile", user_id=user.tg_id)
-        await profile_handlers.cmd_profile(
-            msg_https, fsm, db_session, user, DEFAULT_SHOP_SETTINGS, "vi"
-        )
-        kb_https = msg_https.answer.await_args.kwargs["reply_markup"]
-        web_btns = [b for b in _all_buttons(kb_https) if b.web_app is not None]
-        assert len(web_btns) == 1
-        assert web_btns[0].text == "📱 Mở Shop Mini App"
-        assert web_btns[0].web_app.url == "https://shop.example.com/app"
-
-        # EN label check
-        msg_https_en = _make_message(text="/profile", user_id=user.tg_id)
-        await profile_handlers.cmd_profile(
-            msg_https_en, fsm, db_session, user, DEFAULT_SHOP_SETTINGS, "en"
-        )
-        kb_https_en = msg_https_en.answer.await_args.kwargs["reply_markup"]
-        web_btns_en = [b for b in _all_buttons(kb_https_en) if b.web_app is not None]
-        assert len(web_btns_en) == 1
-        assert web_btns_en[0].text == "📱 Open Shop Mini App"
-        assert web_btns_en[0].web_app.url == "https://shop.example.com/app"
-
-        # Localhost HTTP URL -> WebApp button omitted
-        monkeypatch.setenv("PUBLIC_BASE_URL", "http://localhost:8080")
-        get_settings.cache_clear()
-        msg_local = _make_message(text="/profile", user_id=user.tg_id)
-        await profile_handlers.cmd_profile(
-            msg_local, fsm, db_session, user, DEFAULT_SHOP_SETTINGS, "vi"
-        )
-        kb_local = msg_local.answer.await_args.kwargs["reply_markup"]
-        assert all(b.web_app is None for b in _all_buttons(kb_local))
-    finally:
-        monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
-        get_settings.cache_clear()
 
     # profile:lang callback shows language_picker_kb
     cb_lang = _make_callback("profile:lang", user_id=user.tg_id)

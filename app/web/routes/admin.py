@@ -34,7 +34,6 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
-from app.bot.handlers.profile import is_valid_https_miniapp_url
 from app.bot.notifications import (
     notify_admins,
     notify_deposit_approved,
@@ -2003,8 +2002,6 @@ async def admin_settings_page(
         },
     }
 
-    miniapp_url = f"{cfg.normalized_base_url}/app"
-    miniapp_https_ready = is_valid_https_miniapp_url(miniapp_url)
     backups = _list_rolling_backups()
 
     return templates.TemplateResponse(
@@ -2018,8 +2015,6 @@ async def admin_settings_page(
             s=settings_map,
             sys_health=sys_health,
             base_url=cfg.normalized_base_url,
-            miniapp_url=miniapp_url,
-            miniapp_https_ready=miniapp_https_ready,
             backups=backups,
             is_sqlite=cfg.is_sqlite,
             has_sepay=bool(cfg.sepay_api_key),

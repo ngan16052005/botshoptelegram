@@ -16,7 +16,7 @@ from app.bot.loader import create_bot, create_dispatcher
 from app.config import get_settings
 from app.database import dispose_db, init_db
 from app.services.ops_scheduler import start_ops_scheduler_loop
-from app.web.routes import admin_router, miniapp_router, webhook_router
+from app.web.routes import admin_router, webhook_router
 
 cfg = get_settings()
 logging.basicConfig(
@@ -126,7 +126,6 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
     app.include_router(webhook_router)
     app.include_router(admin_router)
-    app.include_router(miniapp_router)
     return app
 
 

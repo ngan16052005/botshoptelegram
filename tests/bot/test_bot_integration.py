@@ -150,7 +150,7 @@ def _last_rendered(cb: MagicMock) -> tuple[str, object]:
 
 
 # ---------------------------------------------------------------------------
-# 1. FastAPI App Mounting (/app, /api/miniapp/*), Bot Commands & Ops Lifespan
+# 1. FastAPI App Mounting (Admin & Webhooks, no Mini App), Bot Commands & Ops
 # ---------------------------------------------------------------------------
 
 
@@ -170,7 +170,7 @@ def _collect_route_paths(routes) -> set[str]:
     return paths
 
 
-def test_create_app_mounts_miniapp_routes_and_bot_commands(
+def test_create_app_mounts_core_routes_without_miniapp_and_bot_commands(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -184,23 +184,14 @@ def test_create_app_mounts_miniapp_routes_and_bot_commands(
 
     app = create_app()
     paths = _collect_route_paths(app.routes)
-    assert "/app" in paths
-    assert "/api/miniapp/bootstrap" in paths
-    assert "/api/miniapp/checkout" in paths
-    assert "/api/miniapp/orders" in paths
+    assert "/health" in paths
+    assert "/admin" in paths
+    assert "/app" not in paths
+    assert "/api/miniapp/bootstrap" not in paths
 
     with TestClient(app) as client:
-        shell_res = client.get("/app")
-        assert shell_res.status_code == 200
-        assert "text/html" in shell_res.headers.get("content-type", "")
-
-        # Unauthenticated Mini App API rejects cleanly with 401 (not 404!)
-        api_res = client.get("/api/miniapp/bootstrap")
-        assert api_res.status_code == 401
-        orders_res = client.get("/api/miniapp/orders")
-        assert orders_res.status_code == 401
-        checkout_res = client.post("/api/miniapp/checkout", json={})
-        assert checkout_res.status_code == 401
+        assert client.get("/health").status_code == 200
+        assert client.get("/app").status_code == 404
         assert app.state.ops_task is None
 
     # Verify BotCommand menu contains all 9 required commands
@@ -779,19 +770,17 @@ async def test_shop_bulk_price_tiers_card_and_quick_buy_matches_checkout_exact_d
 
 
 # ---------------------------------------------------------------------------
-# 6. welcome_quick_kb HTTPS WebAppInfo Guard & start.py Wiring
+# 6. Native welcome_quick_kb & start.py Wiring (Bot-only, zero WebApp buttons)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_welcome_quick_kb_https_webapp_guard_and_start_wiring(
+async def test_welcome_quick_kb_native_buttons_and_start_wiring(
     db_session: AsyncSession,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Backwards-compatible call with no miniapp_url
-    kb_default = welcome_quick_kb("vi")
-    assert all(b.web_app is None for b in _all_buttons(kb_default))
-    assert _flatten_callbacks(kb_default) == [
+    kb_vi = welcome_quick_kb("vi")
+    assert all(b.web_app is None for b in _all_buttons(kb_vi))
+    assert _flatten_callbacks(kb_vi) == [
         "checkin:do",
         "shop:best",
         "shop:favs",
@@ -799,62 +788,28 @@ async def test_welcome_quick_kb_https_webapp_guard_and_start_wiring(
         "gift:prompt",
     ]
 
-    # Invalid / local / insecure URLs must NEVER produce a WebAppInfo button
-    for bad_url in (
-        None,
-        "",
-        "http://localhost:8080/app",
-        "https://localhost/app",
-        "http://shop.example.com/app",
-        "https://127.0.0.1/app",
-        "https://192.168.1.10/app",
-        "https://10.0.0.5/app",
-        "javascript:alert(1)",
-    ):
-        kb_bad = welcome_quick_kb("en", miniapp_url=bad_url)
-        assert all(b.web_app is None for b in _all_buttons(kb_bad))
+    kb_en = welcome_quick_kb("en")
+    assert all(b.web_app is None for b in _all_buttons(kb_en))
+    assert any(b.text == tp("kb_profile", "en") for b in _all_buttons(kb_en))
+    assert any(b.text == tp("kb_redeem_gift", "en") for b in _all_buttons(kb_en))
 
-    # Valid public HTTPS URL places WebAppInfo on the top row
-    kb_https_vi = welcome_quick_kb("vi", miniapp_url="https://shop.example.com/app")
-    top_btn_vi = kb_https_vi.inline_keyboard[0][0]
-    assert top_btn_vi.web_app is not None
-    assert top_btn_vi.web_app.url == "https://shop.example.com/app"
-    assert top_btn_vi.text == tp("kb_open_miniapp", "vi")
-
-    kb_https_en = welcome_quick_kb("en", miniapp_url="https://shop.example.com/app")
-    top_btn_en = kb_https_en.inline_keyboard[0][0]
-    assert top_btn_en.web_app is not None
-    assert top_btn_en.text == tp("kb_open_miniapp", "en")
-
-    # End-to-end start.py wiring: HTTPS PUBLIC_BASE_URL injects /app WebApp button
     user, _ = await get_or_create_user(
-        db_session, tg_id=950001, username="miniapp_start", full_name="MiniApp Start"
+        db_session, tg_id=950001, username="native_start", full_name="Native Start"
     )
     fsm = _make_fsm(user.tg_id)
 
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://store.example.com/")
-    get_settings.cache_clear()
-    try:
-        msg_https = _make_message(text="/start", user_id=user.tg_id)
-        await start_handlers.cmd_start(
-            msg_https, fsm, user, False, DEFAULT_SHOP_SETTINGS, "vi", session=db_session
-        )
-        start_kb = msg_https.answer.await_args_list[1].kwargs["reply_markup"]
-        web_btns = [b for b in _all_buttons(start_kb) if b.web_app is not None]
-        assert len(web_btns) == 1
-        assert web_btns[0].web_app.url == "https://store.example.com/app"
-        assert "profile:view" in _flatten_callbacks(start_kb)
-        assert "gift:prompt" in _flatten_callbacks(start_kb)
+    msg = _make_message(text="/start", user_id=user.tg_id)
+    await start_handlers.cmd_start(
+        msg, fsm, user, False, DEFAULT_SHOP_SETTINGS, "vi", session=db_session
+    )
+    start_kb = msg.answer.await_args_list[1].kwargs["reply_markup"]
+    assert all(b.web_app is None for b in _all_buttons(start_kb))
+    assert "profile:view" in _flatten_callbacks(start_kb)
+    assert "gift:prompt" in _flatten_callbacks(start_kb)
 
-        # HTTP localhost omits WebApp button on /start and home callback
-        monkeypatch.setenv("PUBLIC_BASE_URL", "http://localhost:8080")
-        get_settings.cache_clear()
-        cb_home = _make_callback("home", user_id=user.tg_id)
-        await start_handlers.cb_home(cb_home, fsm, user, DEFAULT_SHOP_SETTINGS, "en")
-        _, home_kb = _last_rendered(cb_home)
-        assert all(b.web_app is None for b in _all_buttons(home_kb))
-        assert "profile:view" in _flatten_callbacks(home_kb)
-        assert "gift:prompt" in _flatten_callbacks(home_kb)
-    finally:
-        monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
-        get_settings.cache_clear()
+    cb_home = _make_callback("home", user_id=user.tg_id)
+    await start_handlers.cb_home(cb_home, fsm, user, DEFAULT_SHOP_SETTINGS, "en")
+    _, home_kb = _last_rendered(cb_home)
+    assert all(b.web_app is None for b in _all_buttons(home_kb))
+    assert "profile:view" in _flatten_callbacks(home_kb)
+    assert "gift:prompt" in _flatten_callbacks(home_kb)

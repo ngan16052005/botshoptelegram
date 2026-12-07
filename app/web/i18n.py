@@ -548,22 +548,7 @@ WEB_MESSAGES: dict[str, dict[str, str]] = {
         "en": "⬇️ Download shop_backup.db (WAL-safe)",
     },
 
-    # Telegram Mini App & Automated Ops Hub
-    "web_miniapp_title": {
-        "vi": "📱 Telegram Mini App Storefront",
-        "en": "📱 Telegram Mini App Storefront",
-    },
-    "web_miniapp_https_ready": {"vi": "🟢 HTTPS Sẵn sàng", "en": "🟢 HTTPS Ready"},
-    "web_miniapp_https_needed": {
-        "vi": "🟡 Cần domain HTTPS công khai",
-        "en": "🟡 Public HTTPS Domain Required",
-    },
-    "web_miniapp_url_label": {"vi": "Đường dẫn Mini App (/app)", "en": "Mini App URL (/app)"},
-    "web_miniapp_open_btn": {"vi": "↗ Mở App", "en": "↗ Open App"},
-    "web_miniapp_hint": {
-        "vi": "Cấu hình trong @BotFather bằng lệnh /newapp hoặc /setmenubutton và đặt PUBLIC_BASE_URL=https://domain-cua-ban trong .env để kích hoạt nút Mini App trên Bot.",
-        "en": "Configure in @BotFather with /newapp or /setmenubutton and set PUBLIC_BASE_URL=https://your-domain in .env to activate the Mini App button on the Bot.",
-    },
+    # Automated Ops & Rolling Backups Hub
     "web_ops_title": {
         "vi": "🛠️ Vận hành & Sao lưu Định kỳ (Ops & Backups)",
         "en": "🛠️ Operations & Rolling Backups",

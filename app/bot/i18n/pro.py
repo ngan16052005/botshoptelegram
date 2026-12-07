@@ -116,10 +116,6 @@ PRO_MESSAGES: dict[str, dict[str, str]] = {
         "vi": "🌐 Đổi ngôn ngữ",
         "en": "🌐 Language",
     },
-    "kb_profile_miniapp": {
-        "vi": "📱 Mở Shop Mini App",
-        "en": "📱 Open Shop Mini App",
-    },
     "kb_profile_back": {
         "vi": "⬅️ Quay lại hồ sơ",
         "en": "⬅️ Back to Profile",
@@ -131,7 +127,7 @@ PRO_MESSAGES: dict[str, dict[str, str]] = {
         "en": "⚠️ A temporary error occurred. Please try again in a moment!",
     },
 
-    # --- Gift Code & Mini App Prompts ---
+    # --- Gift Code Prompts ---
     "kb_gift_redeem": {
         "vi": "🎁 Nhập Gift Code",
         "en": "🎁 Redeem Gift Code",
@@ -164,26 +160,8 @@ PRO_MESSAGES: dict[str, dict[str, str]] = {
         "vi": "❌ Không thể sử dụng Gift Code: {err}",
         "en": "❌ Unable to redeem Gift Code: {err}",
     },
-    "miniapp_prompt": {
-        "vi": (
-            "📱 <b>MỞ SHOP MINI APP</b>\n"
-            "Trải nghiệm mua sắm siêu mượt ngay trong Telegram:"
-        ),
-        "en": (
-            "📱 <b>OPEN SHOP MINI APP</b>\n"
-            "Enjoy a fast, native shopping experience right inside Telegram:"
-        ),
-    },
-    "miniapp_unavailable": {
-        "vi": "⚠️ Mini App hiện chưa sẵn sàng (cần cấu hình tên miền HTTPS công khai).",
-        "en": "⚠️ Mini App is not available yet (requires a public HTTPS domain).",
-    },
 
     # --- Welcome Quick-Action Buttons ---
-    "kb_open_miniapp": {
-        "vi": "📱 Mở Shop Mini App",
-        "en": "📱 Open Shop Mini App",
-    },
     "kb_profile": {
         "vi": "🪪 Hồ sơ VIP",
         "en": "🪪 VIP Profile",

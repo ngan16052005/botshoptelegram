@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import ipaddress
-from urllib.parse import urlparse
-
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -11,7 +8,6 @@ from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
-    WebAppInfo,
 )
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +16,6 @@ from app.bot.i18n.pro import tp
 from app.bot.i18n.storefront import ts
 from app.bot.keyboards import language_picker_kb
 from app.bot.utils import esc, fmt_vnd, safe_edit_or_send
-from app.config import get_settings
 from app.i18n import normalize_lang, t
 from app.models import User
 from app.services.engagement_service import VIP_TIERS, VipTier, get_user_vip_tier
@@ -29,49 +24,6 @@ from app.services.payment_service import get_personal_topup_code
 from app.services.user_service import get_referral_stats
 
 router = Router(name="profile")
-
-
-def is_valid_https_miniapp_url(url: str | None) -> bool:
-    """Return True only for a public HTTPS URL suitable for Telegram WebAppInfo."""
-    if not url or not isinstance(url, str):
-        return False
-    raw = url.strip()
-    if not raw:
-        return False
-    parsed = urlparse(raw)
-    if parsed.scheme.lower() != "https":
-        return False
-    if parsed.username or parsed.password:
-        return False
-    host = (parsed.hostname or "").strip().lower().rstrip(".")
-    if not host:
-        return False
-    if host in ("localhost", "localhost.localdomain") or host.endswith((".localhost", ".local")):
-        return False
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return "." in host
-    return not (
-        ip.is_loopback
-        or ip.is_private
-        or ip.is_link_local
-        or ip.is_unspecified
-        or ip.is_reserved
-        or ip.is_multicast
-    )
-
-
-def resolve_miniapp_url(public_base_url: str | None) -> str | None:
-    """Resolve the Telegram Mini App `/app` URL if `public_base_url` is a valid public HTTPS URL."""
-    if not is_valid_https_miniapp_url(public_base_url):
-        return None
-    assert public_base_url is not None
-    clean = public_base_url.strip().rstrip("/")
-    parsed = urlparse(clean)
-    if parsed.path.rstrip("/").endswith("/app"):
-        return clean
-    return f"{clean}/app"
 
 
 def _format_vip_badge(tier: VipTier, lang: str) -> str:
@@ -113,7 +65,7 @@ def _format_vip_progress(total_spent: int, tier: VipTier, lang: str) -> str:
     )
 
 
-def profile_kb(lang: str = "vi", miniapp_url: str | None = None) -> InlineKeyboardMarkup:
+def profile_kb(lang: str = "vi") -> InlineKeyboardMarkup:
     """Build the inline keyboard for the Customer VIP Membership Profile Card."""
     norm = normalize_lang(lang)
     kb = InlineKeyboardBuilder()
@@ -129,14 +81,9 @@ def profile_kb(lang: str = "vi", miniapp_url: str | None = None) -> InlineKeyboa
         InlineKeyboardButton(text=tp("kb_profile_affiliate", norm), callback_data="aff:menu"),
         InlineKeyboardButton(text=tp("kb_profile_lang", norm), callback_data="profile:lang"),
     )
-    valid_miniapp = resolve_miniapp_url(miniapp_url)
-    if valid_miniapp:
-        kb.row(
-            InlineKeyboardButton(
-                text=tp("kb_profile_miniapp", norm),
-                web_app=WebAppInfo(url=valid_miniapp),
-            )
-        )
+    kb.row(
+        InlineKeyboardButton(text=tp("kb_redeem_gift", norm), callback_data="gift:prompt"),
+    )
     return kb.as_markup()
 
 
@@ -200,8 +147,7 @@ async def _render_profile(
         invited_count=ref_stats["invited_count"],
         lang=lang,
     )
-    base_url = (shop_settings.get("public_base_url") or get_settings().public_base_url or "").strip()
-    kb = profile_kb(lang=lang, miniapp_url=resolve_miniapp_url(base_url))
+    kb = profile_kb(lang=lang)
     await safe_edit_or_send(target, text, reply_markup=kb)
 
 

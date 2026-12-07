@@ -6,7 +6,6 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bot.handlers.profile import resolve_miniapp_url
 from app.bot.handlers.shop import render_product_detail
 from app.bot.i18n.pro import tp
 from app.bot.i18n.storefront import ts
@@ -19,7 +18,6 @@ from app.bot.keyboards import (
 )
 from app.bot.middlewares import parse_start_payload
 from app.bot.utils import esc, fmt_vnd, safe_edit_or_send
-from app.config import get_settings
 from app.i18n import normalize_lang, t
 from app.models import User
 from app.services.catalog_service import get_product_with_stock
@@ -130,15 +128,6 @@ def _format_checkin_result(res: CheckinResult, lang: str) -> str:
     )
 
 
-def _resolve_shop_miniapp_url(shop_settings: dict[str, str]) -> str | None:
-    base_url = (
-        shop_settings.get("public_base_url")
-        or get_settings().public_base_url
-        or ""
-    ).strip()
-    return resolve_miniapp_url(base_url)
-
-
 @router.message(CommandStart())
 async def cmd_start(
     message: Message,
@@ -171,19 +160,13 @@ async def cmd_start(
             return
         await message.answer(
             f"{tp('deeplink_prod_unavailable', lang)}\n\n{_build_welcome_text(db_user, shop_settings, lang)}",
-            reply_markup=welcome_quick_kb(
-                lang=lang,
-                miniapp_url=_resolve_shop_miniapp_url(shop_settings),
-            ),
+            reply_markup=welcome_quick_kb(lang=lang),
         )
         return
 
     await message.answer(
         _build_welcome_text(db_user, shop_settings, lang),
-        reply_markup=welcome_quick_kb(
-            lang=lang,
-            miniapp_url=_resolve_shop_miniapp_url(shop_settings),
-        ),
+        reply_markup=welcome_quick_kb(lang=lang),
     )
 
 
@@ -269,10 +252,7 @@ async def cb_set_language(
         )
         await callback.message.answer(
             _build_welcome_text(db_user, shop_settings, new_lang),
-            reply_markup=welcome_quick_kb(
-                lang=new_lang,
-                miniapp_url=_resolve_shop_miniapp_url(shop_settings),
-            ),
+            reply_markup=welcome_quick_kb(lang=new_lang),
         )
 
 
@@ -307,10 +287,7 @@ async def cb_home(
     await safe_edit_or_send(
         callback,
         _build_welcome_text(db_user, shop_settings, lang),
-        reply_markup=welcome_quick_kb(
-            lang=lang,
-            miniapp_url=_resolve_shop_miniapp_url(shop_settings),
-        ),
+        reply_markup=welcome_quick_kb(lang=lang),
     )
 
 
@@ -342,10 +319,7 @@ async def cb_check_sub(
         )
         await callback.message.answer(
             _build_welcome_text(db_user, shop_settings, lang),
-            reply_markup=welcome_quick_kb(
-                lang=lang,
-                miniapp_url=_resolve_shop_miniapp_url(shop_settings),
-            ),
+            reply_markup=welcome_quick_kb(lang=lang),
         )
 
 
