@@ -301,3 +301,62 @@ async def get_low_stock_products(
         )
         for r in rows
     ]
+
+
+async def list_bestseller_products(
+    session: AsyncSession, limit: int = 10
+) -> list[ProductWithStock]:
+    subq = _stock_count_subquery()
+    safe_limit = max(1, int(limit))
+    stmt = (
+        select(Product, func.coalesce(subq.c.avail, 0), Category.name, Category.emoji)
+        .join(Category, Category.id == Product.category_id)
+        .outerjoin(subq, Product.id == subq.c.product_id)
+        .where(Product.is_active.is_(True), Category.is_active.is_(True))
+        .order_by(desc(Product.sold_count), asc(Product.sort_order), asc(Product.id))
+        .limit(safe_limit)
+    )
+    rows = (await session.execute(stmt)).all()
+    return [
+        ProductWithStock(
+            product=r[0],
+            available_stock=int(r[1]),
+            category_name=r[2],
+            category_emoji=r[3],
+        )
+        for r in rows
+    ]
+
+
+async def list_discounted_products(
+    session: AsyncSession, limit: int = 10
+) -> list[ProductWithStock]:
+    subq = _stock_count_subquery()
+    safe_limit = max(1, int(limit))
+    stmt = (
+        select(Product, func.coalesce(subq.c.avail, 0), Category.name, Category.emoji)
+        .join(Category, Category.id == Product.category_id)
+        .outerjoin(subq, Product.id == subq.c.product_id)
+        .where(
+            Product.is_active.is_(True),
+            Category.is_active.is_(True),
+            Product.original_price.is_not(None),
+            Product.original_price > Product.price,
+        )
+        .order_by(
+            desc(Product.original_price - Product.price),
+            desc(Product.sold_count),
+            asc(Product.id),
+        )
+        .limit(safe_limit)
+    )
+    rows = (await session.execute(stmt)).all()
+    return [
+        ProductWithStock(
+            product=r[0],
+            available_stock=int(r[1]),
+            category_name=r[2],
+            category_emoji=r[3],
+        )
+        for r in rows
+    ]

@@ -19,6 +19,7 @@ from app.models import (
 )
 from app.services.cart_service import clear_cart
 from app.services.coupon_service import CouponError, validate_and_calculate_coupon
+from app.services.engagement_service import get_user_vip_tier
 from app.services.settings_service import get_setting
 from app.services.user_service import adjust_user_points, adjust_wallet_balance
 
@@ -39,6 +40,8 @@ class CheckoutResult:
     referrer_tg_id: int | None
     commission_amount: int
     commission_points: int = 0
+    vip_discount: int = 0
+    vip_tier_key: str = "member"
 
 
 def _generate_order_code() -> str:
@@ -90,13 +93,21 @@ async def checkout_items(
         else:
             has_manual = True
 
+    buyer_pre = await session.get(User, user_id)
+    if buyer_pre is None:
+        raise OrderError("Không tìm thấy người dùng")
+
+    vip_tier = get_user_vip_tier(int(buyer_pre.total_spent))
+    vip_discount = (subtotal * vip_tier.discount_percent) // 100
+
     coupon: Coupon | None = None
-    discount_amount = 0
+    coupon_discount = 0
     if coupon_code and coupon_code.strip():
-        coupon, discount_amount = await validate_and_calculate_coupon(
+        coupon, coupon_discount = await validate_and_calculate_coupon(
             session, coupon_code.strip(), user_id, subtotal
         )
 
+    discount_amount = min(subtotal, vip_discount + coupon_discount)
     total_amount = max(0, subtotal - discount_amount)
     if has_digital and has_manual:
         order_type = "mixed"
@@ -122,9 +133,7 @@ async def checkout_items(
             track_spent=True,
         )
     else:
-        buyer = await session.get(User, user_id)
-        if buyer is None:
-            raise OrderError("Không tìm thấy người dùng")
+        buyer = buyer_pre
 
     order_status = "pending" if has_manual else "completed"
     order = Order(
@@ -251,6 +260,8 @@ async def checkout_items(
         referrer_tg_id=referrer_tg_id,
         commission_amount=commission_amount,
         commission_points=commission_points,
+        vip_discount=vip_discount,
+        vip_tier_key=vip_tier.key,
     )
 
 
@@ -274,17 +285,36 @@ async def get_order_by_code(session: AsyncSession, order_code: str) -> Order | N
 
 
 async def list_user_orders(
-    session: AsyncSession, user_id: int, limit: int = 15, offset: int = 0
+    session: AsyncSession,
+    user_id: int,
+    limit: int = 15,
+    offset: int = 0,
+    status: str | None = None,
 ) -> list[Order]:
     stmt = (
         select(Order)
         .options(selectinload(Order.items))
         .where(Order.user_id == user_id)
-        .order_by(desc(Order.id))
-        .limit(limit)
-        .offset(offset)
+    )
+    if status and status != "all":
+        stmt = stmt.where(Order.status == status)
+    stmt = (
+        stmt.order_by(desc(Order.id))
+        .limit(max(1, int(limit)))
+        .offset(max(0, int(offset)))
     )
     return list((await session.execute(stmt)).scalars().all())
+
+
+async def count_user_orders(
+    session: AsyncSession,
+    user_id: int,
+    status: str | None = None,
+) -> int:
+    stmt = select(func.count(Order.id)).where(Order.user_id == user_id)
+    if status and status != "all":
+        stmt = stmt.where(Order.status == status)
+    return int((await session.execute(stmt)).scalar() or 0)
 
 
 async def list_orders(
